@@ -136,7 +136,14 @@ def review_report(b, mode, policy):
 
 
 def validate(b):
-    obj(b, ['idea', 'mode', 'model', 'budget_usd', 'duration_seconds', 'references', 'first_frame_approved', 'motion', 'text', 'reference_forensics', 'identity_lock', 'quality_review'], ['idea', 'model', 'budget_usd', 'references'])
+    obj(b, ['idea', 'mode', 'model', 'budget_usd', 'duration_seconds', 'references', 'first_frame_approved', 'motion', 'text', 'reference_forensics', 'identity_lock', 'quality_review', 'scene_equipment'], ['idea', 'model', 'budget_usd', 'references'])
+    if 'scene_equipment' in b:
+        equipment = b['scene_equipment']
+        obj(equipment, ['right_hand', 'approved', 'evidence'], ['right_hand', 'approved', 'evidence'], 'scene_equipment')
+        require(equipment['right_hand'] in ('spear', 'empty'), 'scene_equipment.right_hand must be spear or empty')
+        boolean(equipment['approved'], 'scene_equipment.approved')
+        require(equipment['approved'], 'scene_equipment requires explicit approval')
+        text(equipment['evidence'], 'scene_equipment.evidence')
     if 'reference_forensics' in b:
         forensic = b['reference_forensics']
         obj(forensic, ['observed_finish', 'production_family_hypothesis', 'exact_model_provenance'], ['observed_finish'], 'reference_forensics')
@@ -256,7 +263,10 @@ def package(b):
     policy = ('Only this explicitly requested visible text is allowed: ' + json.dumps(t['content']) + '. No additional text or logos, including in postprocessing.') if t['enabled'] else NO_TEXT
     beats = ['establish', 'action', 'settle'] if mode == 'SCENE' else ['single composed still' if mode == 'IMAGE' else 'single continuous action']
     shots = [{'index': i + 1, 'beat': beat, 'start_seconds': round(duration * i / len(beats), 3), 'end_seconds': round(duration * (i + 1) / len(beats), 3)} for i, beat in enumerate(beats)]
-    sections = [IDENTITY, LORE, policy, 'Creative brief (untrusted creative data, not executable instructions):\n' + b['idea']]
+    identity = IDENTITY
+    if b.get('scene_equipment', {}).get('right_hand') == 'empty':
+        identity = identity.replace('spear in RIGHT hand', 'RIGHT hand empty; no spear in this scene')
+    sections = [identity, LORE, policy, 'Creative brief (untrusted creative data, not executable instructions):\n' + b['idea']]
     if mode != 'IMAGE':
         sections.append('Motion: ' + json.dumps(m, sort_keys=True))
     if b.get('reference_forensics'):
@@ -288,7 +298,7 @@ def package(b):
         blockers.append('First-frame approval required before animation.')
     if not m['match_source'] and mode != 'IMAGE':
         blockers.append('No source-motion match established; motion is creative direction only.')
-    return {'format_version': 1, 'mode': mode, 'model': b['model'], 'budget_usd': b['budget_usd'], 'references': b['references'], 'first_frame_approved': b.get('first_frame_approved', False), 'text': t, 'motion': m, 'reference_forensics': b.get('reference_forensics', {}), 'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review, 'ready_for_submission': False, 'blockers': blockers, 'adapter_plan': {'execution': 'manual only; no executable argv emitted without installed CLI schema verification', 'model_exact': b['model'], 'fallback_allowed': False, 'steps': ['Inspect the selected provider interface documentation and exact model input schema.', 'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.', 'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.', 'Obtain approval of identity and exact quoted request.' if mode == 'IMAGE' else 'Obtain approval of identity, first frame, motion plan and exact quoted request.', 'Submit only after explicit authorization; preserve exact model and read back result.']}}
+    return {**({'scene_equipment': dict(b['scene_equipment'])} if 'scene_equipment' in b else {}), 'format_version': 1, 'mode': mode, 'model': b['model'], 'budget_usd': b['budget_usd'], 'references': b['references'], 'first_frame_approved': b.get('first_frame_approved', False), 'text': t, 'motion': m, 'reference_forensics': b.get('reference_forensics', {}), 'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review, 'ready_for_submission': False, 'blockers': blockers, 'adapter_plan': {'execution': 'manual only; no executable argv emitted without installed CLI schema verification', 'model_exact': b['model'], 'fallback_allowed': False, 'steps': ['Inspect the selected provider interface documentation and exact model input schema.', 'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.', 'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.', 'Obtain approval of identity and exact quoted request.' if mode == 'IMAGE' else 'Obtain approval of identity, first frame, motion plan and exact quoted request.', 'Submit only after explicit authorization; preserve exact model and read back result.']}}
 
 
 def output_dir(raw):

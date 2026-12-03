@@ -1,6 +1,6 @@
-# Manual provider handoff (no executable adapter)
+# Provider handoff: neutral core, optional live integration
 
-The compiler does not discover, install or invoke any provider CLI or API. No provider argv or flags are guessed. `handoff.json` is a structured checklist, NOT executable instructions or a valid provider request. Model identifiers are preserved verbatim, not verified remotely.
+The offline compiler does not discover, install or invoke any provider CLI or API. Optional real execution is a separate integration; see [Higgsfield workflow](higgsfield-workflow.md) for the contract and pending command wiring. The manual path below remains usable through an independently configured interface. No provider argv or flags are guessed. `handoff.json` is a structured checklist, NOT executable instructions or a valid provider request. Model identifiers are preserved verbatim, not verified remotely.
 
 For an authorized operator using an independently configured provider CLI or API (Higgsfield is one manually tested example, not a requirement):
 
@@ -12,4 +12,4 @@ For an authorized operator using an independently configured provider CLI or API
 6. Submit only via that verified interface after approval. Read back authoritative job status and outputs. On ambiguous failure, reconcile the existing job rather than blindly retrying; never silently fall back to another model.
 7. Review actual media for text, identity, motion, style and handedness. Prompt constraints are not enforcement in rendered pixels. Keep credentials and job/account identifiers outside this repository.
 
-A future executable adapter must be schema-driven, quote-gated, explicit about external side effects, tested at the process boundary, and use argument arrays without a shell. No actual rendering or installed CLI compatibility is claimed here.
+Any executable adapter must be schema-driven, quote-gated, explicit about external side effects, tested at the process boundary, and use argument arrays without a shell. This conceptual guide alone establishes neither actual rendering nor installed CLI compatibility. Keep technical QA and explicit user acceptance separate, and use the [staging/contact checklist](staging-contact.md) before approving a frame and movement.

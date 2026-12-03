@@ -21,7 +21,7 @@ Still references optionally declare `layout: single_frame` or `layout: multi_pan
 | Check | Human inspection required |
 | --- | --- |
 | `identity` | Face, silhouette, proportions, palette and costume against the pinned source. |
-| `anatomy_props` | Limbs, hands, grounded weight, shield LEFT, spear RIGHT, prop continuity. |
+| `anatomy_props` | Limbs, hands, support/contact, scene-approved equipment, shield LEFT/spear RIGHT when present, prop continuity; see [staging checklist](staging-contact.md). |
 | `reference_finish` | Observed material/rendering treatment, not assumed generator attribution. |
 | `unwanted_text` | Frames and postprocessing: text, logos, labels, captions and watermarks. |
 | `temporal_continuity` | Full motion: flicker, identity/geometry drift and inter-frame prop changes. |
@@ -35,6 +35,8 @@ Identity, anatomy/props, finish and unwanted text always apply. Temporal continu
 Every output check retains explicit status, applicability, evidence, `basis: human_declaration` and `machine_verified:false`. Any failure, even on an otherwise non-required check, makes the overall review fail. Otherwise missing applicable passes mean `not_reviewed`; only all applicable passes yield `pass`. Passing QA does not clear the separate identity, first-frame, model, quote or authorization gates. Machine checks report schema validation separately from unperformed media inspection. `no_drift_verified` is always false: neither a declaration nor failed/pending checks can prove no drift.
 
 ## Technical integrity is not creative acceptance
+
+Track technical QA and explicit user acceptance as separate decisions against the exact artifact. A decoded file, provider success or passed human QA does not mean the user accepted the scene. Record acceptance, requested changes or pending review in an external production record; do not invent an `accepted` field in the strict brief schema. Animation needs approval of the exact first frame and intended motion, including any adjustment for feasible contact. Changed framing, pose, support geometry or action invalidates affected approval and review.
 
 A successful provider job, full decode or expected resolution does not prove identity retention. Compare facial invariants individually: matching the broad silhouette, helmet and costume cannot compensate for altered eyelids, pupils or expression. Approved energy or lighting effects do not authorize changing those features. Keep effects separate from the identity lock and record visible departures as failures rather than silently redefining the source.
 

@@ -2,9 +2,9 @@
 
 See [production validation](references/production-validation.md) for successful manual 2K/4K still tests, review limits, and the repeatable verification procedure.
 
-An unofficial, agent-neutral community skill and offline brief compiler for character-consistent Elysian stills and motion. Original Python standard-library implementation; Python 3.9+; no installation, credentials, downloads or provider calls.
+An unofficial, agent-neutral community skill and offline brief compiler for character-consistent Elysian stills and motion. Original Python standard-library core; Python 3.9+. Offline compilation needs no package installation, credentials, downloads or provider calls. Optional live execution is a separate, explicitly authorized integration; see [provider handoff](references/provider-handoff.md).
 
-**It compiles production briefs, not images or video.** No claim of source-motion fidelity is possible without reviewed motion clips and measured descriptors. No visible text or logos by default, including postprocessing. No automatic model fallback.
+**The core compiles production briefs, not images or video.** No claim of source-motion fidelity is possible without reviewed motion clips and measured descriptors. No visible text or logos by default, including postprocessing. No automatic model fallback.
 
 ## Start here: meaning before motion
 
@@ -48,16 +48,28 @@ The CLI adds the story baseline to every prompt, but it cannot judge whether a s
 
 - **Read/plan:** any assistant that can read Markdown can follow `SKILL.md`. Automatic skill discovery varies by agent; give it the repository path explicitly.
 - **Run offline:** Python 3.9+, file access and command execution. Standard library only; no account, API key or paid service required.
-- **Generate media:** a separately configured provider and authorized account, supported model, permitted reference assets, upload access and explicit quote approval. This repository does not install or call a provider.
+- **Generate media:** a separately configured provider and authorized account, supported model, permitted reference assets, upload access and explicit quote approval. Cloning this repository does not install a provider, connect an account or authorize calls. See the [optional Higgsfield workflow](references/higgsfield-workflow.md) for the runnable adapter commands, configuration and approval gates.
 - Agent-neutral does not mean every agent integration has been tested. Manual still generation has been validated; cross-agent and cross-platform rendering compatibility has not.
 - The offline suite passed on Python 3.9.6, 3.11.15 and 3.13.14 on macOS (21-test revision) and, in its 26-test form, on Python 3.13.18 on Linux. The video-fix 29-test suite also passed on Python 3.9.6 on macOS. This verifies the CLI contract, not agent instruction-following or Windows compatibility. The quickstart below uses POSIX shell syntax; other shells should invoke the same Python CLI with a new absolute external output path.
 - No zero-drift guarantee: source identity guidance and review gates reduce risk, but the compiler never inspects rendered pixels. An agent without image inspection must hand visual QA to a capable reviewer, leave checks pending, and never claim no drift.
+
+For clone/setup instructions and capability-specific limitations, read [agent setup](references/agent-setup.md). Native skill registration is runtime-specific, not a universal install command. Ordinary ChatGPT chat cannot install or run this repository.
 
 ## Give this to your agent
 
 Copy this prompt and provide the local repository path:
 
 > Read README.md and SKILL.md in the Elysian Engine checkout, then follow their linked guides. Help me create one text-free still. Start with examples/still.json; ask for my scene idea and permitted identity reference. Keep reference media and output outside the checkout. Inspect the original character before writing the brief, label invented scenes as creative interpretation, and retain readable pupils and the deadpan expression. Validate and compile into a new external output directory. Explain pending review gates. Do not install services, upload references, spend, animate or publish without separate approval. If you cannot run commands or inspect images, say which steps require a human operator.
+
+## Optional online execution
+
+For an installed, authenticated Higgsfield CLI, start with:
+
+```sh
+python3 higgsfield_adapter.py doctor --model kling4_0
+```
+
+Then follow the [Higgsfield walkthrough](references/higgsfield-workflow.md): **prepare → approve frame → quote → approve spend → submit once → status → fetch → review**. The adapter runs provider commands; it is not just a prompt export. It never installs services, uploads references or grants itself spending permission. Hosted references and explicit approvals are prerequisites. Real CLI readiness/schema and existing-job readback have been checked; paid submission through this adapter and output downloading have not been live-tested.
 
 ## Quickstart
 
@@ -111,7 +123,7 @@ AUTO is a limited English request matcher, not semantic intent detection. Only l
 
 ## Agent workflow and live handoff
 
-Read [SKILL.md](SKILL.md) with any agent; no framework-specific installer is required. See [motion](references/motion.md), [character](references/character.md), [repair](references/repair.md) and [provider handoff](references/provider-handoff.md). Review generated prompts before giving them to another model: free text can contradict policies, and prompt constraints do not guarantee visual compliance.
+Read [SKILL.md](SKILL.md) with any agent; no framework-specific installer is required. See [agent setup](references/agent-setup.md), [staging and contact](references/staging-contact.md), [motion](references/motion.md), [character](references/character.md), [repair](references/repair.md) and [provider handoff](references/provider-handoff.md). Review generated prompts before giving them to another model: free text can contradict policies, and prompt constraints do not guarantee visual compliance.
 
 ## Release and attribution
 
