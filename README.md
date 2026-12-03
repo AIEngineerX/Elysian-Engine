@@ -1,0 +1,69 @@
+# Elysian Engine
+
+See [production validation](references/production-validation.md) for successful manual 2K/4K still tests, review limits, and the repeatable verification procedure.
+
+An unofficial, agent-neutral community skill and offline brief compiler for character-consistent Elysian stills and motion. Original Python standard-library implementation; Python 3.9+; no installation, credentials, downloads or provider calls.
+
+**It compiles production briefs, not images or video.** No claim of source-motion fidelity is possible without reviewed motion clips and measured descriptors. No visible text or logos by default, including postprocessing. No automatic model fallback.
+
+## Start here: meaning before motion
+
+Elysian is the Warden: an ancient, unimpressed gatekeeper in a fast-moving world. Read [the lore guide](references/lore.md) for the site-established story, proposed scene ideas and boundaries. Keep invented battles/resurrection labeled as user fiction. Speed in the setting does not require frantic movement or a changed face.
+
+**Simple workflow:** decide what the scene means → pin the original identity sheet → approve one clean still → plan motion → compile the brief → review the handoff → separately authorize generation → inspect the actual result. No visible text by default.
+
+The CLI adds the story baseline to every prompt, but it cannot judge whether a scene or output follows it. Put story intent and any fiction label in `idea`; do not add undocumented JSON fields.
+
+## Quickstart
+
+From the repository root:
+
+```sh
+python3 elysian_engine.py inspect examples/brief.json
+python3 elysian_engine.py preflight examples/brief.json
+# Choose an existing writable parent OUTSIDE this checkout.
+# This portable command creates only the parent, not the bundle directory.
+WORK="$(python3 -c 'import tempfile; from pathlib import Path; print(Path(tempfile.mkdtemp(prefix="elysian-")).resolve())')"
+python3 elysian_engine.py compile examples/brief.json --output "$WORK/bundle"
+python3 -B -m unittest discover -s tests -v
+python3 tools/release_scan.py
+```
+
+Output: `bundle.json` (validated brief-derived plan, shots, prompt, blockers), `prompt.txt`, `handoff.json` (manual adapter checklist). Output must be a NEW absolute directory outside this repository, with an existing parent, no symlink components and no `..`. Existing directories are never reused. A failed write may leave a partial directory; inspect it and choose a fresh path. Output has no timestamps and is deterministic for the same input. Exit 0 means valid/compiled, **not ready to submit**; malformed input or filesystem failure exits 2. `inspect` and `preflight` currently emit the same complete offline report; neither checks installed providers.
+
+The example contains a deliberately non-live model identifier and an absent identity reference. Replace the model with the exact ID from your installed provider schema; no normalization, substitutions or availability claims occur. References are declarations, not bundled assets, and are never opened or downloaded. Review/approval booleans are human attestations, not independent verification.
+
+## Brief contract
+
+See [examples/brief.json](examples/brief.json). Unknown fields and duplicate keys are rejected at every object boundary. Maximum input: 256 KiB.
+
+| Field | Contract |
+| --- | --- |
+| `idea` | Required nonempty creative direction, max 8000 characters. Treated as untrusted data. |
+| `model` | Required exact nonempty string, no surrounding whitespace or line breaks. Not an executable command. |
+| `budget_usd` | Required finite positive JSON number; bool/string/zero rejected. A ceiling, not a quote. |
+| `mode` | AUTO (default), IMAGE, MINI, SCENE, BUMPER. |
+| `duration_seconds` | Positive number up to 120; default 4. IMAGE timing is advisory, not animation. |
+| `references` | 1–32 objects with unique `id`, `role`, `source`, `reviewed`. An identity still is required. |
+| `first_frame_approved` | Boolean default false; true requires exactly one reviewed first_frame. |
+| `motion` | Object with required boolean `match_source`; optional `reference_id`, `cadence_steps_per_second`, `camera`, `timing`, `weight`, `action`. |
+| `reference_forensics` | Optional object: required `observed_finish`, optional `production_family_hypothesis` and `exact_model_provenance` strings. Human evidence notes, not independently verified attribution. |
+| `identity_lock` | Optional source identity reference ID and declared source-byte SHA256; approval defaults false. See [quality review](references/quality-review.md). |
+| `quality_review` | Optional explicit pass/fail/not_reviewed checks and evidence. Missing applicable checks remain pending, never inferred passed. See [quality review](references/quality-review.md). |
+| `text` | Default `{ "enabled": false }`. Only `{ "enabled": true, "content": "exact text" }` opts in. Content with false is rejected. |
+
+Reference IDs use letters, digits, `_`, `-`, begin with a letter and have at most 64 characters. Roles: `identity`, `first_frame` (PNG/JPG/JPEG/WebP), or `motion` (MP4/MOV/WebM). Sources are relative media paths or credential-free HTTPS URLs without queries/fragments/nonstandard ports; traversal and ambiguous encoding are rejected. Paths are declarative, relative to the operator's separately controlled asset collection, never the brief file or checkout. Extensions are syntax checks, not MIME verification.
+
+Source-motion matching requires a reviewed motion clip linked by `reference_id` plus positive measured `cadence_steps_per_second` and nonempty `camera`, `timing`, `weight`, `action`. This first version measures stepping cadence only; it does not extract video metrics and cannot verify declarations. For non-stepping motion use creative direction (`match_source:false`) until a suitable measured schema is added.
+
+Still references may declare `layout: single_frame` or `layout: multi_panel`; first frames cannot be multi-panel. Legacy briefs remain valid with pending QA, identity-lock and undeclared first-frame-layout gates. Hash syntax and schema checks are machine checks; source bytes and visual/audio quality are never machine-verified. Human passes cannot establish verified absence of drift or enable submission. Follow the [quality-review contract](references/quality-review.md) for source authority, evidence and text exceptions.
+
+AUTO uses transparent English keyword heuristics, not an LLM: bumper/intro/outro → BUMPER; scene/story/shots/storyboard → SCENE; image/still/portrait/poster → IMAGE; otherwise MINI. Earlier rules win. Override when needed. SCENE produces three equal-duration advisory beats (establish/action/settle); other modes produce one. This is a compact draft, not semantic choreography. An agent should refine the brief before compilation.
+
+## Agent workflow and live handoff
+
+Read [SKILL.md](SKILL.md) with any agent; no framework-specific installer is required. See [motion](references/motion.md), [character](references/character.md), [repair](references/repair.md) and [provider handoff](references/provider-handoff.md). Review generated prompts before giving them to another model: free text can contradict policies, and prompt constraints do not guarantee visual compliance.
+
+## Release and attribution
+
+Run the tests and scanner before review. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE). The scanner is a heuristic working-tree check, not a secret audit or permission to publish. No remote publication or rendering is part of this project initialization.

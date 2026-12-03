@@ -1,0 +1,263 @@
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Journey(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=Path(tempfile.gettempdir()).resolve())
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.brief = json.loads((ROOT / 'examples/brief.json').read_text())
+
+    def run_cli(self, command='inspect', brief=None, output=None):
+        source = self.base / 'brief.json'
+        source.write_text(json.dumps(self.brief if brief is None else brief))
+        argv = [sys.executable, str(ROOT / 'elysian_engine.py'), command, str(source)]
+        if output is not None:
+            argv += ['--output', str(output)]
+        return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_journey(self):
+        self.assertEqual(self.run_cli().returncode, 0)
+        check = self.run_cli('preflight')
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertFalse(json.loads(check.stdout)['ready_for_submission'])
+        out = self.base / 'bundle'
+        result = self.run_cli('compile', output=out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        bundle = json.loads((out / 'bundle.json').read_text())
+        self.assertEqual(bundle['model'], self.brief['model'])
+        self.assertFalse(bundle['text']['enabled'])
+        self.assertIn('NO visible text', (out / 'prompt.txt').read_text())
+        self.assertEqual(self.run_cli('compile', output=out).returncode, 2)
+        other = self.base / 'other'
+        self.assertEqual(self.run_cli('compile', output=other).returncode, 0)
+        self.assertEqual((out / 'bundle.json').read_bytes(), (other / 'bundle.json').read_bytes())
+
+    def test_lore_baseline_survives_compile(self):
+        self.brief['idea'] = 'User-authored fiction: the Warden rises after a battle.'
+        out = self.base / 'lore'
+        result = self.run_cli('compile', output=out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prompt = (out / 'prompt.txt').read_text()
+        for phrase in ('ancient gatekeeper', 'Never talks prices', 'Unofficial community',
+                       'not established lore', 'altered eyes, pupils', 'NO visible text',
+                       self.brief['idea']):
+            self.assertIn(phrase, prompt)
+        self.assertFalse(json.loads((out / 'bundle.json').read_text())['ready_for_submission'])
+
+    def test_text_opt_in(self):
+        self.brief['text'] = {'enabled': True, 'content': 'ELYSlUM'}
+        out = self.base / 'text'
+        self.assertEqual(self.run_cli('compile', output=out).returncode, 0)
+        self.assertIn('ELYSlUM', (out / 'prompt.txt').read_text())
+        self.brief['text']['enabled'] = False
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_invalid_fields_and_budget(self):
+        for value in [0, -1, True, '1', float('inf'), float('nan'), None]:
+            b = copy.deepcopy(self.brief)
+            b['budget_usd'] = value
+            self.assertEqual(self.run_cli(brief=b).returncode, 2, repr(value))
+        for key in ['unknown', 'api_key']:
+            b = dict(self.brief, **{key: 'not-a-secret'})
+            self.assertEqual(self.run_cli(brief=b).returncode, 2)
+        self.brief['references'][0]['unknown'] = 1
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_reference_validation(self):
+        for location in ['../escape.png', '/absolute.png', 'file:///x', 'https://example.com/a?token=x', 'https://example.com/%2e%2e/x', 'a\\b.png', 'https://user:pass' + chr(64) + 'example.com/a', 'https://example.com/a#x']:
+            b = copy.deepcopy(self.brief)
+            b['references'][0]['source'] = location
+            self.assertEqual(self.run_cli(brief=b).returncode, 2, location)
+        self.brief['references'][0]['role'] = 'motion'
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_motion_requires_reviewed_clip_and_measurements(self):
+        self.brief['motion']['match_source'] = True
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['references'].append({'id': 'walk', 'role': 'motion', 'source': 'references/walk.mp4', 'reviewed': True})
+        self.brief['motion'].update({'reference_id': 'walk', 'cadence_steps_per_second': 1.2, 'camera': 'locked', 'timing': '0-1 settle, 1-3 step', 'weight': 'heavy planted foot', 'action': 'one step'})
+        self.assertEqual(self.run_cli().returncode, 0)
+        self.brief['references'][-1]['reviewed'] = False
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_quality_defaults(self):
+        data = json.loads(self.run_cli().stdout)
+        self.assertEqual(data['quality_review']['status'], 'not_reviewed')
+        self.assertFalse(data['identity_lock']['approved'])
+        self.assertFalse(data['identity_lock']['source_bytes_verified'])
+        self.assertFalse(data['quality_review']['no_drift_verified'])
+
+    def test_identity_lock_validation(self):
+        lock = {'reference_id': self.brief['references'][0]['id'],
+                'sha256': 'a' * 64, 'approved': True, 'evidence': 'Synthetic source reviewed.'}
+        self.brief['identity_lock'] = lock
+        self.brief['references'][0]['reviewed'] = True
+        data = json.loads(self.run_cli().stdout)
+        self.assertEqual(data['identity_lock']['status'], 'pass')
+        self.assertEqual(data['identity_lock']['source'], self.brief['references'][0]['source'])
+        self.assertFalse(data['ready_for_submission'])
+        for value in ['', 'a' * 63, 'g' * 64, 'a' * 64 + '\n', None, 123]:
+            lock['sha256'] = value
+            self.assertEqual(self.run_cli().returncode, 2)
+        lock['sha256'] = 'A' * 64
+        self.assertEqual(self.run_cli().returncode, 0)
+        del lock['approved']
+        self.assertFalse(json.loads(self.run_cli().stdout)['identity_lock']['approved'])
+        lock['approved'] = True
+        self.brief['references'][0]['reviewed'] = False
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['references'][0]['reviewed'] = True
+        del lock['evidence']
+        self.assertEqual(self.run_cli().returncode, 2)
+        lock['evidence'] = 'Synthetic source reviewed.'
+        lock['reference_id'] = 'missing'
+        self.assertEqual(self.run_cli().returncode, 2)
+        for value in (None, [], {}, {'reference_id': 'missing'}, {'verified': True}):
+            self.brief['identity_lock'] = value
+            result = self.run_cli()
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn('Traceback', result.stderr)
+
+    def test_quality_failed_pending_and_pass(self):
+        checks = {name: {'status': 'pass', 'evidence': 'Synthetic human review note.'}
+                  for name in ('identity', 'anatomy_props', 'reference_finish', 'unwanted_text',
+                               'temporal_continuity', 'motion_match', 'audio')}
+        self.brief['quality_review'] = {'checks': checks}
+        for status in ('pass', 'fail', 'not_reviewed'):
+            checks['identity']['status'] = status
+            data = json.loads(self.run_cli().stdout)
+            self.assertEqual(data['quality_review']['status'], status)
+            self.assertFalse(data['quality_review']['no_drift_verified'])
+            self.assertFalse(data['ready_for_submission'])
+        del checks['identity']
+        self.assertEqual(json.loads(self.run_cli().stdout)['quality_review']['status'], 'not_reviewed')
+
+    def test_quality_malformed(self):
+        for review in (None, [], {'unknown': True}, {'checks': []},
+                       {'checks': {'identity': {'status': 'unknown'}}},
+                       {'checks': {'identity': {'status': 'pass'}}},
+                       {'checks': {'identity': {'status': 'pass', 'evidence': ' ', 'verified': True}}},
+                       {'audio_required': False}):
+            self.brief['quality_review'] = review
+            result = self.run_cli()
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertNotIn('Traceback', result.stderr)
+
+    def test_quality_text_exception_is_not_approval(self):
+        self.brief['text'] = {'enabled': True, 'content': 'HELLO'}
+        self.brief['quality_review'] = {'checks': {'unwanted_text': {'status': 'fail', 'evidence': 'Extra sheet labels.'}}}
+        data = json.loads(self.run_cli().stdout)
+        self.assertEqual(data['quality_review']['status'], 'fail')
+        self.assertIn('HELLO', data['quality_review']['text_policy'])
+        self.assertIn('No additional text', data['quality_review']['text_policy'])
+
+    def test_sheet_and_first_frame_gates(self):
+        self.brief['references'][0]['layout'] = 'multi_panel'
+        self.brief['references'].append({'id': 'start', 'role': 'first_frame', 'source': 'frames/start.png', 'reviewed': True, 'layout': 'multi_panel'})
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['references'][-1]['layout'] = 'single_frame'
+        self.brief['first_frame_approved'] = True
+        self.assertEqual(self.run_cli().returncode, 0)
+        self.brief['references'][-1]['source'] = self.brief['references'][0]['source']
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['references'][-1]['source'] = 'frames/start.png'
+        del self.brief['references'][-1]['layout']
+        data = json.loads(self.run_cli().stdout)
+        self.assertIn('First-frame single-frame layout declaration pending.', data['blockers'])
+
+    def test_quality_applicability(self):
+        self.brief['mode'] = 'IMAGE'
+        data = json.loads(self.run_cli().stdout)
+        for name in ('temporal_continuity', 'motion_match', 'audio'):
+            self.assertFalse(data['quality_review']['checks'][name]['applicable'])
+        self.brief['mode'] = 'MINI'
+        self.brief['quality_review'] = {'audio_required': False, 'audio_scope_notes': 'Silent output requested.'}
+        data = json.loads(self.run_cli().stdout)
+        self.assertFalse(data['quality_review']['checks']['audio']['applicable'])
+        self.assertTrue(data['quality_review']['checks']['temporal_continuity']['applicable'])
+        self.brief['quality_review']['checks'] = {'audio': {'status': 'fail', 'evidence': 'Unexpected audio despite silent scope.'}}
+        self.assertEqual(json.loads(self.run_cli().stdout)['quality_review']['status'], 'fail')
+
+    def test_output_safety(self):
+        self.assertEqual(self.run_cli('compile', output=ROOT / 'generated').returncode, 2)
+        self.assertEqual(self.run_cli('compile', output=self.base / '..' / 'escape').returncode, 2)
+        link = self.base / 'link'
+        link.symlink_to(self.base, target_is_directory=True)
+        self.assertEqual(self.run_cli('compile', output=link / 'bundle').returncode, 2)
+        self.assertEqual(self.run_cli('compile', output=self.base / 'missing' / 'bundle').returncode, 2)
+
+    def test_forensics_and_clean_first_frame(self):
+        self.brief['reference_forensics'] = {
+            'observed_finish': 'Worn bronze with restrained specular highlights.',
+            'production_family_hypothesis': 'CGI-like, not verified.',
+            'exact_model_provenance': 'Unknown.'}
+        self.brief['first_frame_approved'] = True
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['references'].append({'id': 'start', 'role': 'first_frame', 'source': 'frames/clean.png', 'reviewed': True})
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = json.loads(result.stdout)
+        self.assertIn('never as animation start frames', package['prompt'])
+        self.assertEqual(package['reference_forensics'], self.brief['reference_forensics'])
+        self.brief['reference_forensics']['unknown'] = 'x'
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_wrong_types(self):
+        for key, values in {
+            'mode': [[], {}, None], 'idea': ['', None, 3],
+            'model': [' x ', '', None], 'duration_seconds': [0, True, 121, float('nan')],
+            'references': [None, [], [1]], 'motion': [[], {}, {'match_source': 'yes'}],
+            'text': [[], {}, {'enabled': True}, {'enabled': 'yes'}],
+            'first_frame_approved': [1, 'yes']
+        }.items():
+            for value in values:
+                b = copy.deepcopy(self.brief)
+                b[key] = value
+                result = self.run_cli(brief=b)
+                self.assertEqual(result.returncode, 2, (key, value, result.stderr))
+                self.assertNotIn('Traceback', result.stderr)
+
+    def test_scanner(self):
+        root = self.base / 'release'
+        root.mkdir()
+        (root / 'README.md').write_text('Clean source documentation.\n')
+        command = [sys.executable, str(ROOT / 'tools/release_scan.py'), '--root', str(root)]
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        (root / 'private.txt').write_text('/' + 'Users' + '/someone/private/file\n' + 'person' + chr(64) + 'example.com\n' + 'sk-' + 'a' * 30)
+        (root / 'dist').mkdir()
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        findings = json.loads(result.stdout)['findings']
+        self.assertEqual(len(findings), 4)
+        self.assertNotIn('someone', result.stdout)
+
+    def test_malformed_duplicate_and_unknown(self):
+        source = self.base / 'bad.json'
+        for text in ['{', '{"idea":"a","idea":"b"}', '[]']:
+            source.write_text(text)
+            p = subprocess.run([sys.executable, str(ROOT / 'elysian_engine.py'), 'inspect', str(source)], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 2)
+            self.assertNotIn('Traceback', p.stderr)
+
+    def test_mode_selection_and_exact_model(self):
+        for idea, mode in [('a portrait', 'IMAGE'), ('one step', 'MINI'), ('a story in three shots', 'SCENE'), ('a bumper reveal', 'BUMPER')]:
+            self.brief['idea'] = idea
+            self.brief['model'] = 'Exact MODEL/v2.0'
+            result = self.run_cli()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data['mode'], mode)
+            self.assertEqual(data['model'], 'Exact MODEL/v2.0')
+
+
+if __name__ == '__main__':
+    unittest.main()

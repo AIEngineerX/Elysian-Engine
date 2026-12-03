@@ -1,0 +1,12 @@
+{
+  "idea": "The Warden takes one deliberate step and gives a rare restrained smirk.",
+  "mode": "AUTO",
+  "model": "REPLACE_WITH_EXACT_INSTALLED_MODEL_ID",
+  "budget_usd": 5,
+  "duration_seconds": 4,
+  "references": [
+    {"id": "warden", "role": "identity", "source": "references/warden.png", "reviewed": false}
+  ],
+  "first_frame_approved": false,
+  "motion": {"match_source": false, "action": "One deliberate planted step; restrained expression."}
+}
