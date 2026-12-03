@@ -2,7 +2,7 @@
 
 ## Clean stills: successful manual provider tests
 
-Two still-generation tests exercised the reference-first production workflow through a separately authorized manual provider handoff. These are not automated compiler renders. Provider evidence and generated media remain private; this repository contains a sanitized operator report, not independently reproducible visual evidence.
+Two still-generation tests exercised the reference-first production workflow through a separately authorized manual provider handoff. These are not automated compiler renders. Provider records and original-resolution media remain private. The README includes a sanitized resized preview of the accepted storm test; it supports visual inspection but does not make the provider run independently reproducible.
 
 - Clean gate baseline: Nano Banana 2 (`nano_banana_flash`), requested `2k`, `16:9`; downloaded PNG decoded at **2752 × 1536**. Completed job read back; observed debit **2 credits**. User accepted its appearance.
 - Storm gate test: same model, requested `4k`, `16:9`; downloaded PNG decoded at **5504 × 3072**. Completed job read back; observed debit **3 credits**, within a separately approved single-image cap. No retries or upscaling.
@@ -13,7 +13,7 @@ The storm concept is a deadpan guardian holding a gate while weather moves aroun
 
 Storm image review included the full composition and a native-resolution face crop. Pale half-lidded eyes with dark pupils, red lips, teal skin, black crest, dark armor, left-arm bronze shield and right-hand spear remained visibly recognizable. No visible lettering or glowing eyes was observed. Rain droplets and helmet surface texture were readable in the face crop.
 
-The spear is angled rather than clearly barring the full entrance. Armor and helmet geometry vary from the sheet. The shield hides its grip, and the knees-up framing cannot establish full-body anatomy. Recognizable identity is not exact geometry or a certified no-drift result. No motion, temporal continuity or audio was tested. Neither result automatically authorizes animation; the storm still also awaits user creative acceptance.
+The spear is angled rather than clearly barring the full entrance. Armor and helmet geometry vary from the sheet. The shield hides its grip, and the knees-up framing cannot establish full-body anatomy. Recognizable identity is not exact geometry or a certified no-drift result. No motion, temporal continuity or audio was tested. Neither result automatically authorizes animation; the storm still was accepted by the user for its appearance.
 
 ## Reusable procedure
 

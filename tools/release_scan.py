@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Heuristic current-tree release scanner; not a secret audit."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -17,6 +18,10 @@ FORBIDDEN_DIRS = {'__pycache__', 'node_modules', '.venv', 'venv', 'dist', 'build
 FORBIDDEN_SUFFIXES = {'.pyc', '.pyo', '.whl', '.zip', '.tar', '.gz', '.sqlite', '.db', '.pem', '.key', '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.mov', '.webm'}
 ALLOWED_SUFFIXES = {'.py', '.md', '.json', '.txt'}
 ALLOWED_NAMES = {'LICENSE', 'NOTICE', '.gitignore'}
+# Reviewed metadata-free README preview only; changes require a new review.
+REVIEWED_MEDIA = {
+    'assets/warden-storm-preview.jpg': 'e19f4e5c9d9a7dfe95d9863cf61212e10382d3e67fc9134177e72acbb23a361e',
+}
 
 
 def scan(root):
@@ -37,6 +42,10 @@ def scan(root):
                     walk(path)
             elif path.is_file():
                 checked += 1
+                if rel.as_posix() in REVIEWED_MEDIA:
+                    if path.stat().st_size > 1048576 or hashlib.sha256(path.read_bytes()).hexdigest() != REVIEWED_MEDIA[rel.as_posix()]:
+                        findings.append({'path': str(rel), 'reason': 'reviewed media changed'})
+                    continue
                 if path.name == '.env' or path.name.startswith('.env.') or path.suffix.lower() in FORBIDDEN_SUFFIXES:
                     findings.append({'path': str(rel), 'reason': 'private/media/package artifact'})
                     continue

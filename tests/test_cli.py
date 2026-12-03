@@ -269,6 +269,25 @@ class Journey(unittest.TestCase):
         self.assertEqual(len(findings), 4)
         self.assertNotIn('someone', result.stdout)
 
+    def test_scanner_pinned_preview(self):
+        root = self.base / 'media-release'
+        (root / 'assets').mkdir(parents=True)
+        preview = root / 'assets/warden-storm-preview.jpg'
+        data = (ROOT / 'assets/warden-storm-preview.jpg').read_bytes()
+        preview.write_bytes(data)
+        command = [sys.executable, str(ROOT / 'tools/release_scan.py'), '--root', str(root)]
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        preview.write_bytes(data + b'changed')
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
+        preview.write_bytes(data)
+        other = root / 'assets/other.jpg'
+        other.write_bytes(data)
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
+        other.unlink()
+        preview.unlink()
+        preview.symlink_to(ROOT / 'assets/warden-storm-preview.jpg')
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
+
     def test_malformed_duplicate_and_unknown(self):
         source = self.base / 'bad.json'
         for text in ['{', '{"idea":"a","idea":"b"}', '[]']:

@@ -1,6 +1,6 @@
 Elysian Engine is an unofficial community project, not endorsed by Elysian.
 
-Original code and documentation are provided under the accompanying MIT License. Third-party names, trademarks, character designs, artwork, clips and linked website content remain the property of their respective owners; they are not licensed by this repository's MIT grant. No third-party media is bundled. Users must obtain appropriate rights before supplying or distributing media.
+Original code and documentation are provided under the accompanying MIT License. Third-party names, trademarks, character designs, artwork, clips and linked website content remain the property of their respective owners; they are not licensed by this repository's MIT grant. The generated demonstration preview in assets/warden-storm-preview.jpg depicts the Elysian character and is excluded from the MIT grant; no license to the underlying character or artwork is granted. Original reference sheets and source clips are not bundled. Users must obtain appropriate rights before supplying or distributing media.
 
 Workflow inspiration was reviewed from the public AIEngineerX/chihuahua-community-engine repository at commit a670ae541f963e6b2d6ae134c33a46ae3f0a25f9:
 https://github.com/AIEngineerX/chihuahua-community-engine

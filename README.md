@@ -10,7 +10,37 @@ An unofficial, agent-neutral community skill and offline brief compiler for char
 
 Elysian is the Warden: an ancient, unimpressed gatekeeper in a fast-moving world. Read [the lore guide](references/lore.md) for the site-established story, proposed scene ideas and boundaries. Keep invented battles/resurrection labeled as user fiction. Speed in the setting does not require frantic movement or a changed face.
 
-**Simple workflow:** decide what the scene means → pin the original identity sheet → approve one clean still → plan motion → compile the brief → review the handoff → separately authorize generation → inspect the actual result. No visible text by default.
+## How it works
+
+```mermaid
+flowchart TD
+    A[Agent reads skill and lore] --> B[Inspect permitted original identity reference]
+    B --> C[Write still brief]
+    C --> D[Offline inspect / preflight / compile]
+    D --> E[Review prompt and provider schema]
+    E --> F[Quote exact job and obtain spending approval]
+    F --> G[Operator submits to selected provider]
+    G --> H[Download, decode and visually inspect result]
+    H --> I{Creative review}
+    I -->|Fail or uncertain| J[Report defect and propose narrow repair]
+    J --> C
+    I -->|Accepted still| K[Deliver still]
+    K --> L{Motion requested?}
+    L -->|No| M[Done]
+    L -->|Yes| N[Plan motion using approved single frame]
+    N --> O[Compile motion brief and repeat approval gates]
+    O --> P[Generate and review motion, continuity and audio]
+```
+
+**The engine handles offline brief compilation.** An agent or human handles provider selection, authorization, generation and visual review. A repair requires fresh approval before another paid job. Still acceptance does not approve motion. No visible text by default.
+
+## Proven still result
+
+![Reviewed Warden storm-gate still: teal guardian with readable pupils, spear and bronze shield beneath a rain-soaked stone arch](assets/warden-storm-preview.jpg)
+
+*An accepted result from the manual reference-first workflow, not an image rendered by the compiler.* Nano Banana 2 (`nano_banana_flash`), requested **4K, 16:9**; original PNG decoded at **5504 × 3072**, with an observed cost of **3 credits**. The image above is a metadata-free, resized JPEG preview, not the original-resolution file.
+
+Review found recognizable identity, readable pupils, the deadpan expression and no visible lettering. Armor/helmet interpretation and an occluded shield grip remain limitations; this is **not proof of zero drift or validated motion**. The scene is creative interpretation, not additional canon. See [production validation](references/production-validation.md) for the procedure and review limits. Character/art rights are separate from the code's MIT license; see [NOTICE](NOTICE).
 
 The CLI adds the story baseline to every prompt, but it cannot judge whether a scene or output follows it. Put story intent and any fiction label in `idea`; do not add undocumented JSON fields.
 
@@ -85,4 +115,4 @@ Read [SKILL.md](SKILL.md) with any agent; no framework-specific installer is req
 
 ## Release and attribution
 
-Run the tests and scanner before review. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE). The scanner is a heuristic working-tree check, not a secret audit or permission to publish. No remote publication or rendering is part of this project initialization.
+Run the tests and scanner before review. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE). The scanner is a heuristic working-tree check, not a secret audit or permission to publish. Compilation does not render media or publish anything remotely. The demonstration image documents a separately authorized manual generation workflow.
