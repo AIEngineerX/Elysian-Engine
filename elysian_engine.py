@@ -169,6 +169,7 @@ def validate(b):
     require(not any(r['role'] == 'first_frame' and r['source'] in sheet_sources for r in refs), 'declared multi-panel source cannot also be a first frame')
     approved = b.get('first_frame_approved', False)
     boolean(approved, 'first_frame_approved')
+    require(sum(r['role'] == 'first_frame' for r in refs) <= 1, 'references allow at most one first_frame, regardless of review or approval')
     if approved:
         require(sum(r['role'] == 'first_frame' and r['reviewed'] for r in refs) == 1, 'approval requires exactly one reviewed first_frame')
     t = b.get('text', {'enabled': False})
@@ -179,8 +180,11 @@ def validate(b):
     else:
         require('content' not in t, 'text content requires explicit enabled=true')
     m = b.get('motion', {'match_source': False})
-    obj(m, ['match_source', 'reference_id', 'cadence_steps_per_second', 'camera', 'timing', 'weight', 'action'], ['match_source'], 'motion')
+    obj(m, ['match_source', 'motion_type', 'reference_id', 'cadence_steps_per_second', 'camera', 'timing', 'weight', 'action'], ['match_source'], 'motion')
     boolean(m['match_source'], 'motion.match_source')
+    motion_type = m.get('motion_type', 'stepping')
+    require(isinstance(motion_type, str) and motion_type in ('stepping', 'non_stepping'), 'motion.motion_type must be stepping or non_stepping')
+    require(motion_type != 'non_stepping' or 'cadence_steps_per_second' not in m, 'non_stepping motion forbids cadence_steps_per_second')
     for field in ('camera', 'timing', 'weight', 'action'):
         if field in m:
             text(m[field], 'motion.' + field)
@@ -189,10 +193,26 @@ def validate(b):
     if 'reference_id' in m:
         require(any(r['id'] == m['reference_id'] and r['role'] == 'motion' for r in refs), 'motion.reference_id must identify a motion clip')
     if m['match_source']:
-        require(all(k in m for k in ('reference_id', 'cadence_steps_per_second', 'camera', 'timing', 'weight', 'action')), 'source matching requires measured cadence, camera, timing, weight, action and reference_id')
+        require(all(k in m for k in ('reference_id', 'camera', 'timing', 'weight', 'action')), 'source matching requires camera, timing, weight, action and reference_id')
+        if motion_type == 'stepping':
+            require('cadence_steps_per_second' in m, 'stepping source matching requires measured cadence_steps_per_second')
+        else:
+            validate_timing(m['timing'], b.get('duration_seconds', 4))
         require(any(r['id'] == m['reference_id'] and r['role'] == 'motion' and r['reviewed'] for r in refs), 'source matching requires reviewed motion clip')
     validate_review(b)
     return b
+
+
+def validate_timing(value, duration):
+    # Non-stepping source timing: semicolon-separated seconds ranges + descriptions.
+    previous_end = 0.0
+    for beat in value.split(';'):
+        match = re.fullmatch(r'\s*([0-9]+(?:\.[0-9]+)?)-([0-9]+(?:\.[0-9]+)?)s\s+(\S.*)', beat.strip())
+        if match is None:
+            raise ValueError('non_stepping source timing requires start-ends description beats separated by semicolons')
+        start, end = float(match[1]), float(match[2])
+        require(previous_end <= start < end <= duration, 'non_stepping timing ranges must be ordered, nonoverlapping and within duration_seconds')
+        previous_end = end
 
 
 def pairs(items):
@@ -213,14 +233,19 @@ def load(path):
 def mode_for(b):
     if b.get('mode', 'AUTO') != 'AUTO':
         return b['mode']
-    idea = b['idea'].lower()
-    if re.search(r'\b(bumper|intro|outro)\b', idea):
-        return 'BUMPER'
-    if re.search(r'\b(scene|story|shots|storyboard)\b', idea):
-        return 'SCENE'
-    if re.search(r'\b(image|still|portrait|poster)\b', idea):
-        return 'IMAGE'
-    return 'MINI'
+    idea = b['idea'].lower().strip()
+    # Only leading output requests select special modes, never 'stands still'.
+    prefix = r'^(?:(?:create|make|generate)\s+)?(?:(?:a|an|the)\s+)?'
+    patterns = (('BUMPER', r'(?:bumper|intro|outro)\b'),
+                ('SCENE', r'(?:scene|storyboard|story in \w+ shots)\b'),
+                ('IMAGE', r'(?:image|still image|still photo|portrait|poster)\b'))
+    selected = next((mode for mode, pattern in patterns if re.search(prefix + pattern, idea)), None)
+    # Mixed output vocabulary is deliberately rejected, not resolved by priority.
+    image = bool(re.search(r'\b(?:image|portrait|poster|still photo)\b', idea))
+    video = bool(re.search(r'\b(?:video|animation|animate|clip|bumper|intro|outro|storyboard|shots)\b', idea))
+    require(not (image and video), 'ambiguous AUTO output intent; set mode explicitly')
+    require(selected is not None or not (image or re.search(prefix + r'still\b', idea)), 'unclear AUTO image intent; set mode explicitly')
+    return selected or 'MINI'
 
 
 def package(b):

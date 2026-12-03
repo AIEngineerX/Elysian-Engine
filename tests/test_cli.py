@@ -115,7 +115,98 @@ class Journey(unittest.TestCase):
         self.brief['references'].append({'id': 'walk', 'role': 'motion', 'source': 'references/walk.mp4', 'reviewed': True})
         self.brief['motion'].update({'reference_id': 'walk', 'cadence_steps_per_second': 1.2, 'camera': 'locked', 'timing': '0-1 settle, 1-3 step', 'weight': 'heavy planted foot', 'action': 'one step'})
         self.assertEqual(self.run_cli().returncode, 0)
+        self.brief['motion']['motion_type'] = 'stepping'
+        self.assertEqual(self.run_cli().returncode, 0)
+        for motion_type in ('stepping', None):
+            b = copy.deepcopy(self.brief)
+            if motion_type is None:
+                del b['motion']['motion_type']
+            del b['motion']['cadence_steps_per_second']
+            self.assertEqual(self.run_cli(brief=b).returncode, 2)
         self.brief['references'][-1]['reviewed'] = False
+        self.assertEqual(self.run_cli().returncode, 2)
+
+    def test_video_auto_intent(self):
+        for idea in ('The Warden stands still and slowly turns his head in a video.',
+                     'A head-turn video with a still camera.',
+                     'The Warden stands still, then turns his head.'):
+            self.brief['idea'] = idea
+            out = self.base / ('video' + str(len(list(self.base.iterdir()))))
+            result = self.run_cli('compile', output=out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads((out / 'bundle.json').read_text())
+            self.assertEqual(data['mode'], 'MINI')
+            self.assertIn('Motion:', (out / 'prompt.txt').read_text())
+            self.assertTrue(data['quality_review']['checks']['temporal_continuity']['applicable'])
+            self.assertIn('First-frame approval required before animation.', data['blockers'])
+        for idea in ('A portrait video', 'Create an image and a video',
+                     'An image of the Warden for a bumper', 'A still of the Warden',
+                     'Please draw an image of the Warden'):
+            self.brief['idea'] = idea
+            result = self.run_cli('compile', output=self.base / 'ambiguous')
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('set mode explicitly', result.stderr)
+            self.assertFalse((self.base / 'ambiguous').exists())
+        self.brief['mode'] = 'MINI'
+        self.assertEqual(self.run_cli().returncode, 0)
+
+    def test_multiple_first_frames_rejected(self):
+        for approved in (False, True):
+            for reviewed in ((True, False), (False, True), (True, True), (False, False)):
+                b = copy.deepcopy(self.brief)
+                b['first_frame_approved'] = approved
+                b['references'] += [dict(id='start' + str(i), role='first_frame',
+                                         source='frames/start%d.png' % i, reviewed=value)
+                                    for i, value in enumerate(reviewed)]
+                result = self.run_cli('compile', brief=b, output=self.base / 'multiple')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('at most one first_frame', result.stderr)
+                self.assertFalse((self.base / 'multiple').exists())
+
+    def test_non_stepping_source_compile_and_validation(self):
+        self.brief['idea'] = 'A video: the Warden stays still and turns his head.'
+        self.brief['references'] += [
+            dict(id='turn', role='motion', source='clips/turn.mp4', reviewed=True),
+            dict(id='start', role='first_frame', source='frames/start.png',
+                 reviewed=True, layout='single_frame')]
+        self.brief['first_frame_approved'] = True
+        motion = dict(match_source=True, motion_type='non_stepping', reference_id='turn',
+                      camera='locked', timing='0-1s hold; 1-3s turn; 3-4s settle',
+                      weight='feet planted, torso stable', action='restrained head turn')
+        self.brief['motion'] = motion
+        out = self.base / 'turn'
+        result = self.run_cli('compile', output=out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads((out / 'bundle.json').read_text())
+        self.assertEqual(data['motion'], motion)
+        self.assertEqual(data['mode'], 'MINI')
+        self.assertIn(motion['timing'], (out / 'prompt.txt').read_text())
+        self.assertFalse(data['ready_for_submission'])
+        self.assertTrue(data['quality_review']['checks']['motion_match']['applicable'])
+        for field, values in {
+            'motion_type': [None, True, [], {}, 'head_turn', 'NON_STEPPING', 'stepping'],
+            'cadence_steps_per_second': [0, 1.2, None, False],
+            'timing': ['', None, [], 'slow turn then settle', '3-1s turn', '0-5s turn',
+                       '0-0s hold', '-1-2s turn', '0-2s turn; 1-3s settle',
+                       '0-1s hold; untimed turn', '0-1s', '0-1s hold;'],
+            'reference_id': ['warden', 'missing'],
+        }.items():
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    b = copy.deepcopy(self.brief)
+                    b['motion'][field] = value
+                    result = self.run_cli('compile', brief=b, output=self.base / 'invalid')
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertFalse((self.base / 'invalid').exists())
+        for field in ('motion_type', 'reference_id', 'camera', 'timing', 'weight', 'action'):
+            b = copy.deepcopy(self.brief)
+            del b['motion'][field]
+            self.assertEqual(self.run_cli(brief=b).returncode, 2, field)
+        self.brief['references'][1]['reviewed'] = False
+        self.assertEqual(self.run_cli().returncode, 2)
+        self.brief['motion'] = dict(match_source=False, motion_type='non_stepping',
+                                    cadence_steps_per_second=1)
         self.assertEqual(self.run_cli().returncode, 2)
 
     def test_quality_defaults(self):
