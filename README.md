@@ -50,7 +50,7 @@ The CLI adds the story baseline to every prompt, but it cannot judge whether a s
 - **Run offline:** Python 3.9+, file access and command execution. Standard library only; no account, API key or paid service required.
 - **Generate media:** a separately configured provider and authorized account, supported model, permitted reference assets, upload access and explicit quote approval. This repository does not install or call a provider.
 - Agent-neutral does not mean every agent integration has been tested. Manual still generation has been validated; cross-agent and cross-platform rendering compatibility has not.
-- The 21-test offline suite passes on Python 3.9.6, 3.11.15 and 3.13.14 on macOS. This verifies the CLI contract, not agent instruction-following or Windows/Linux compatibility. The quickstart below uses POSIX shell syntax; other shells should invoke the same Python CLI with a new absolute external output path.
+- The offline suite passed on Python 3.9.6, 3.11.15 and 3.13.14 on macOS (21-test revision) and, in its current 26-test form, on Python 3.13.18 on Linux. This verifies the CLI contract, not agent instruction-following or Windows compatibility. The quickstart below uses POSIX shell syntax; other shells should invoke the same Python CLI with a new absolute external output path.
 - No zero-drift guarantee: source identity guidance and review gates reduce risk, but the compiler never inspects rendered pixels. An agent without image inspection must hand visual QA to a capable reviewer, leave checks pending, and never claim no drift.
 
 ## Give this to your agent
@@ -74,7 +74,7 @@ python3 -B -m unittest discover -s tests -v
 python3 tools/release_scan.py
 ```
 
-Output: `bundle.json` (validated brief-derived plan, shots, prompt, blockers), `prompt.txt`, `handoff.json` (manual adapter checklist). Output must be a NEW absolute directory outside this repository, with an existing parent, no symlink components and no `..`. Existing directories are never reused. A failed write may leave a partial directory; inspect it and choose a fresh path. Output has no timestamps and is deterministic for the same input. Exit 0 means valid/compiled, **not ready to submit**; malformed input or filesystem failure exits 2. `inspect` and `preflight` currently emit the same complete offline report; neither checks installed providers.
+Output: `bundle.json` (validated brief-derived plan, shots, prompt, blockers), `prompt.txt`, `handoff.json` (manual adapter checklist). Output must be a NEW absolute directory outside this repository, with an existing parent, no symlink components and no `..`. Existing directories are never reused. A failed write may leave a partial directory; inspect it and choose a fresh path. Output has no timestamps and is deterministic for the same input. Exit 0 means valid/compiled, **not ready to submit**; malformed input or filesystem failure exits 2. `inspect` and `preflight` currently emit the same complete offline report; neither checks installed providers. Validation errors name the failing object (for example `motion: unknown fields: "speed"`) and stop at the first problem. IMAGE prompts omit motion and first-frame directions.
 
 The example contains a deliberately non-live model identifier and an absent identity reference. Replace the model with the exact ID from your installed provider schema; no normalization, substitutions or availability claims occur. References are declarations, not bundled assets, and are never opened or downloaded. Review/approval booleans are human attestations, not independent verification.
 
@@ -85,7 +85,7 @@ For a still-only starting point, use [examples/still.json](examples/still.json);
 | Field | Contract |
 | --- | --- |
 | `idea` | Required nonempty creative direction, max 8000 characters. Treated as untrusted data. |
-| `model` | Required exact nonempty string, no surrounding whitespace or line breaks. Not an executable command. |
+| `model` | Required exact nonempty string, no surrounding whitespace, line breaks or other non-printable characters. Not an executable command. |
 | `budget_usd` | Required finite positive JSON number; bool/string/zero rejected. A ceiling, not a quote. |
 | `mode` | AUTO (default), IMAGE, MINI, SCENE, BUMPER. |
 | `duration_seconds` | Positive number up to 120; default 4. IMAGE timing is advisory, not animation. |
@@ -103,7 +103,7 @@ Source-motion matching requires a reviewed motion clip linked by `reference_id` 
 
 Still references may declare `layout: single_frame` or `layout: multi_panel`; first frames cannot be multi-panel. Legacy briefs remain valid with pending QA, identity-lock and undeclared first-frame-layout gates. Hash syntax and schema checks are machine checks; source bytes and visual/audio quality are never machine-verified. Human passes cannot establish verified absence of drift or enable submission. Follow the [quality-review contract](references/quality-review.md) for source authority, evidence and text exceptions.
 
-AUTO uses transparent English keyword heuristics, not an LLM: bumper/intro/outro → BUMPER; scene/story/shots/storyboard → SCENE; image/still/portrait/poster → IMAGE; otherwise MINI. Earlier rules win. Override when needed. SCENE produces three equal-duration advisory beats (establish/action/settle); other modes produce one. This is a compact draft, not semantic choreography. An agent should refine the brief before compilation.
+AUTO uses transparent English keyword heuristics, not an LLM: bumper/intro/outro → BUMPER; scene/story/shots/storyboard → SCENE; image/still/portrait/poster → IMAGE; otherwise MINI. Earlier rules win. Words match anywhere, so "stands still" selects IMAGE and "story" selects SCENE: agents should set `mode` explicitly. SCENE produces three equal-duration advisory beats (establish/action/settle); other modes produce one. This is a compact draft, not semantic choreography. An agent should refine the brief before compilation.
 
 ### USD budgets versus provider credits
 

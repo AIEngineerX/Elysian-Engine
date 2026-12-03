@@ -306,6 +306,45 @@ class Journey(unittest.TestCase):
             self.assertEqual(data['mode'], mode)
             self.assertEqual(data['model'], 'Exact MODEL/v2.0')
 
+    def test_invisible_model_characters_rejected(self):
+        for model in ['a b', 'a b', 'a\x7fb', 'a b', 'a​b']:
+            self.brief['model'] = model
+            self.assertEqual(self.run_cli().returncode, 2, repr(model))
+
+    def test_errors_locate_field_and_escape_untrusted_keys(self):
+        self.brief['motion']['speed'] = 1
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('motion: unknown fields: "speed"', result.stderr)
+        del self.brief['motion']['speed']
+        self.brief['references'][0]['extra'] = True
+        self.assertIn('references[0]: unknown fields', self.run_cli().stderr)
+        del self.brief['references'][0]['extra']
+        self.brief['\x1b[31mred'] = 1
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn('\x1b', result.stderr)
+        self.assertIn('\\u001b', result.stderr)
+
+    def test_still_prompt_has_no_animation_directions(self):
+        self.brief = json.loads((ROOT / 'examples/still.json').read_text())
+        data = json.loads(self.run_cli().stdout)
+        for phrase in ('Motion:', 'first frame', 'motion cadence', 'Reference forensics'):
+            self.assertNotIn(phrase, data['prompt'])
+        self.assertIn('one clean single-shot composition', data['prompt'])
+        self.assertNotIn('motion plan', json.dumps(data['adapter_plan']))
+        motion = json.loads(self.run_cli(brief=json.loads((ROOT / 'examples/brief.json').read_text())).stdout)
+        self.assertIn('Motion:', motion['prompt'])
+        self.assertIn('approved clean single-shot first frame', motion['prompt'])
+
+    def test_symlink_error_names_component(self):
+        link = self.base / 'link'
+        link.symlink_to(self.base, target_is_directory=True)
+        result = self.run_cli('compile', output=link / 'out')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(json.dumps(str(link)), result.stderr)
+        self.assertFalse((self.base / 'out').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
