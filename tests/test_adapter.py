@@ -116,6 +116,54 @@ class AdapterTests(unittest.TestCase):
         self.mapping['identity_conditioning'] = False
         self.scenario_set(model='kling4_0')
 
+    def test_case_variant_identity_cannot_be_first_frame(self):
+        self.kling()
+        identity = 'abcdefab-1234-4000-8000-000000000002'
+        for frame in (identity, identity.upper()):
+            with self.subTest(frame=frame):
+                self.mapping['references'].update(identity=identity, frame=frame)
+                self.assertIn('identity sheet cannot also be animation start', self.prepare(ok=False))
+                self.assertFalse(self.state.exists())
+
+    def test_state_validation_rejects_case_variant_identity_frame(self):
+        self.kling()
+        self.prepare()
+        request = adapter.load(self.state / 'request.json')
+        identity = 'abcdefab-1234-4000-8000-000000000002'
+        request['identity_references'] = [identity]
+        request['first_frame'] = identity.upper()
+        request['params']['start_image'] = identity.upper()
+        with self.assertRaisesRegex(ValueError, 'identity sheet cannot also be animation start'):
+            adapter.validate_payload(request)
+
+    def test_doctor_rejects_missing_adapter_capabilities(self):
+        class SyntheticProvider:
+            def context(self):
+                return {'version': 'synthetic', 'workspace_id': IDENTITY}
+
+            def run(self, *args, **kwargs):
+                if args[:2] == ('account', 'status'):
+                    return {'credits': 1}
+                if args[:2] == ('model', 'get'):
+                    return schema
+                return 'synthetic help'
+
+        for kind, params in (
+                ('image', []),
+                ('image', [{'name': 'prompt', 'type': 'string'}]),
+                ('video', [{'name': 'prompt', 'type': 'string'}, {'name': 'image_references'}]),
+                ('image', [{'name': 'prompt', 'type': 'integer'}, {'name': 'image_references'}])):
+            with self.subTest(kind=kind, params=params):
+                schema = {'job_type': 'synthetic_model', 'type': kind, 'params': params}
+                with self.assertRaisesRegex(ValueError, 'model lacks adapter-required'):
+                    adapter.execute(argparse.Namespace(command='doctor', model='synthetic_model'), SyntheticProvider())
+
+    def test_doctor_supported_model_reports_readiness_scope(self):
+        result = self.call('doctor', '--model', 'nano_banana_flash')
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['readiness_scope'], 'cli_account_and_basic_model_capabilities')
+        self.assertFalse(result['paid_generation_tested'])
+
     def test_kling_frame_only_pipeline_and_readback(self):
         self.kling()
         self.prepare()

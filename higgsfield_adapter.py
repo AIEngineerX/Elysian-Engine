@@ -97,6 +97,10 @@ def schema_for(provider, model):
     engine.require(schema.get('job_type') == model, 'model alias or substitution refused; use exact schema job_type')
     engine.require(schema.get('type') in ('image', 'video'), 'only image/video models supported')
     engine.require(isinstance(schema.get('params'), list), 'unsupported model schema')
+    specs = {p['name']: p for p in schema['params']}
+    required_media = 'start_image' if schema['type'] == 'video' else 'image_references'
+    engine.require(specs.get('prompt', {}).get('type') == 'string' and required_media in specs,
+                   'model lacks adapter-required prompt/reference capabilities')
     return schema
 
 
@@ -146,7 +150,8 @@ def prepare(args, provider):
         engine.require(brief.get('first_frame_approved') is True and len(frames) == 1
                        and frames[0].get('layout') == 'single_frame', 'approved single first frame required')
         frame = refs[frames[0]['id']]
-        engine.require(frame not in identities, 'identity sheet cannot also be animation start')
+        engine.require(all(uuid.UUID(frame) != uuid.UUID(identity) for identity in identities),
+                       'identity sheet cannot also be animation start')
         params['start_image'] = frame
         if 'duration' in specs:
             engine.require(params.get('duration') == brief.get('duration_seconds', 4), 'explicit duration must match brief')
@@ -242,6 +247,9 @@ def validate_payload(request):
         engine.require(params['mode'] != 'video-edit' or videos > 0, 'Kling video-edit requires video')
     arguments(request['model'], request['params'])
     if request['first_frame']:
+        frame = uuid.UUID(hosted(request['first_frame']))
+        engine.require(all(frame != uuid.UUID(identity) for identity in identities),
+                       'identity sheet cannot also be animation start')
         engine.require(request['params'].get('start_image') == request['first_frame'], 'first-frame payload mismatch')
 
 
@@ -371,6 +379,7 @@ def execute(args, provider):
             provider.run('generate', command, '--help', raw=True)
         schema = schema_for(provider, args.model) if args.model else None
         return {'ready': True, 'version': context['version'], 'workspace_selected': True,
+                'readiness_scope': ('cli_account_and_basic_model_capabilities' if schema else 'cli_and_account'),
                 'account_readable': True, 'model': schema['job_type'] if schema else None,
                 'paid_generation_tested': False}
     if args.command == 'prepare':

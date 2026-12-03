@@ -11,7 +11,7 @@ python3 higgsfield_adapter.py --help
 python3 higgsfield_adapter.py --cli higgsfield doctor --model EXACT_MODEL_ID
 ```
 
-`doctor` reads CLI version, workspace, account, generation-command help and optionally the exact model schema. It does not generate; `paid_generation_tested` stays false. Discover the exact model ID separately with the installed CLI documentation. Aliases, incompatible schemas and image/video type mismatches are rejected, not substituted.
+`doctor` reads CLI version, workspace, account, generation-command help and optionally the exact model schema. With `--model`, it checks basic adapter capabilities: a string prompt plus `image_references` for images or `start_image` for videos. Its `readiness_scope` distinguishes CLI/account accessibility from these basic model checks; neither proves a particular configuration, quote, submission or download will succeed. It does not generate; `paid_generation_tested` stays false. Discover the exact model ID separately with the installed CLI documentation. Aliases, incompatible schemas and image/video type mismatches are rejected, not substituted.
 
 | Operation | External effects |
 | --- | --- |
