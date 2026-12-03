@@ -32,6 +32,14 @@ Translate meaning into action rather than explanatory copy:
 
 These are proposed new scenes, not descriptions of verified source-video timing. Still images do not prove motion cadence or the model used.
 
+## Deadpan visual comedy
+
+The guardian need not always appear in storms or battles. A supplied visual reference can establish a scene-specific direction: warm classical architecture, soft daylight, tactile stylized materials and an absurd situation played completely straight. Preserve the Warden's expression while the situation supplies the joke. Read the user's actual reference rather than imposing a generic cinematic style.
+
+For a new scene, choose one clear visual gag and a readable silhouette. Keep companions visually separate; inspect contact points, overlapping limbs and prop ownership. Do not import unfamiliar characters as canonical companions, copy a supplied composition wholesale, or let stylization erase pupils and identity. A helmet worn by the Warden is not permission to merge another face into it. Broader character deviations need explicit scene-specific approval.
+
+A shared screenshot is visual evidence, not verification of who posted it, its exact generator, animation timing or redistribution rights. Keep the image out of public source unless separately cleared. Treat these observations as creative guidance, not new lore.
+
 ## User fiction and style changes
 
 Label inventions in `idea` as **User-authored fiction**. For a Never Die battle, read the theme as resilience/endurance unless the user explicitly requests literal resurrection. An approved resurrection effect is local to that story; it does not redefine the character's permanent powers or allow emissive eyes, changed pupils, new armor or altered temperament by default.

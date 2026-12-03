@@ -41,6 +41,24 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.run_cli('compile', output=other).returncode, 0)
         self.assertEqual((out / 'bundle.json').read_bytes(), (other / 'bundle.json').read_bytes())
 
+    def test_still_example_journey(self):
+        self.brief = json.loads((ROOT / 'examples/still.json').read_text())
+        for command in ('inspect', 'preflight'):
+            result = self.run_cli(command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data['mode'], 'IMAGE')
+            self.assertFalse(data['ready_for_submission'])
+            self.assertFalse(data['text']['enabled'])
+            for name in ('temporal_continuity', 'motion_match', 'audio'):
+                self.assertFalse(data['quality_review']['checks'][name]['applicable'])
+        out = self.base / 'still'
+        result = self.run_cli('compile', output=out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(self.brief['idea'], (out / 'prompt.txt').read_text())
+        self.assertIn('NO visible text', (out / 'prompt.txt').read_text())
+        self.assertFalse(json.loads((out / 'bundle.json').read_text())['ready_for_submission'])
+
     def test_lore_baseline_survives_compile(self):
         self.brief['idea'] = 'User-authored fiction: the Warden rises after a battle.'
         out = self.base / 'lore'

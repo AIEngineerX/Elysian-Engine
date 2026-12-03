@@ -7,6 +7,8 @@ description: Turn Elysian ideas into reviewed character and motion briefs.
 
 See [production validation](references/production-validation.md) for the verified manual 2K/4K workflow and its review limits.
 
+Start with the README’s copy-paste agent prompt and `examples/still.json` for a still-only test. Follow its prerequisites and USD-versus-credit distinction; compilation does not authorize paid generation. For visual humor, use the lore guide’s deadpan-comedy section without importing unverified characters into canon.
+
 Agent-neutral instructions: read this file directly. Use the adjacent CLI with Python 3.9+; do not assume a particular agent runtime, provider, account or shell.
 
 1. Read [lore.md](references/lore.md) first: separate site-established character traits, creative interpretation and user fiction. State the scene’s meaning and one visible action in `idea`; preserve the deadpan Warden rather than defaulting to a generic battle hero. The compiler includes a story baseline but cannot verify lore compliance. Capture the idea, intended medium, exact model and finite positive spending ceiling. Do not treat a budget as spend authorization. Mark fan-fiction, including immortality or bear stories, as user fiction rather than canon.

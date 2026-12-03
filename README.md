@@ -14,6 +14,19 @@ Elysian is the Warden: an ancient, unimpressed gatekeeper in a fast-moving world
 
 The CLI adds the story baseline to every prompt, but it cannot judge whether a scene or output follows it. Put story intent and any fiction label in `idea`; do not add undocumented JSON fields.
 
+## Prerequisites and agent support
+
+- **Read/plan:** any assistant that can read Markdown can follow `SKILL.md`. Automatic skill discovery varies by agent; give it the repository path explicitly.
+- **Run offline:** Python 3.9+, file access and command execution. Standard library only; no account, API key or paid service required.
+- **Generate media:** a separately configured provider and authorized account, supported model, permitted reference assets, upload access and explicit quote approval. This repository does not install or call a provider.
+- Agent-neutral does not mean every agent integration has been tested. Manual still generation has been validated; cross-agent and cross-platform rendering compatibility has not.
+
+## Give this to your agent
+
+Copy this prompt and provide the local repository path:
+
+> Read README.md and SKILL.md in the Elysian Engine checkout, then follow their linked guides. Help me create one text-free still. Start with examples/still.json; ask for my scene idea and permitted identity reference. Keep reference media and output outside the checkout. Inspect the original character before writing the brief, label invented scenes as creative interpretation, and retain readable pupils and the deadpan expression. Validate and compile into a new external output directory. Explain pending review gates. Do not install services, upload references, spend, animate or publish without separate approval. If you cannot run commands or inspect images, say which steps require a human operator.
+
 ## Quickstart
 
 From the repository root:
@@ -35,7 +48,7 @@ The example contains a deliberately non-live model identifier and an absent iden
 
 ## Brief contract
 
-See [examples/brief.json](examples/brief.json). Unknown fields and duplicate keys are rejected at every object boundary. Maximum input: 256 KiB.
+For a still-only starting point, use [examples/still.json](examples/still.json); the quickstart commands accept it in place of `examples/brief.json`. For motion planning, see [examples/brief.json](examples/brief.json). Unknown fields and duplicate keys are rejected at every object boundary. Maximum input: 256 KiB.
 
 | Field | Contract |
 | --- | --- |
@@ -59,6 +72,10 @@ Source-motion matching requires a reviewed motion clip linked by `reference_id` 
 Still references may declare `layout: single_frame` or `layout: multi_panel`; first frames cannot be multi-panel. Legacy briefs remain valid with pending QA, identity-lock and undeclared first-frame-layout gates. Hash syntax and schema checks are machine checks; source bytes and visual/audio quality are never machine-verified. Human passes cannot establish verified absence of drift or enable submission. Follow the [quality-review contract](references/quality-review.md) for source authority, evidence and text exceptions.
 
 AUTO uses transparent English keyword heuristics, not an LLM: bumper/intro/outro → BUMPER; scene/story/shots/storyboard → SCENE; image/still/portrait/poster → IMAGE; otherwise MINI. Earlier rules win. Override when needed. SCENE produces three equal-duration advisory beats (establish/action/settle); other modes produce one. This is a compact draft, not semantic choreography. An agent should refine the brief before compilation.
+
+### USD budgets versus provider credits
+
+`budget_usd` is a declared USD ceiling, not a provider-credit allowance or spend authorization. Example values are placeholders, not production approvals. The compiler does not quote jobs, convert credits or enforce live spending. If the provider quotes only credits, do not invent a USD conversion or call it within the USD budget. Keep the offline bundle pending and record a separately approved exact credit cap in the private manual handoff; only a documented conversion can reconcile the USD ceiling. No new currency fields are supported by the current JSON contract.
 
 ## Agent workflow and live handoff
 

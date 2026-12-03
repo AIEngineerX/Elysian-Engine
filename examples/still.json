@@ -1,0 +1,18 @@
+{
+  "idea": "Creative interpretation: a text-free still of the deadpan Warden at a sunlit marble gate while one small ordinary bird rests on his helmet crest. The humor is the contrast between ceremonial armor and a mundane interruption; no new powers or official lore. Preserve the original face, readable pupils, red lips, costume and equipment ownership.",
+  "mode": "IMAGE",
+  "model": "REPLACE_WITH_EXACT_INSTALLED_MODEL_ID",
+  "budget_usd": 5,
+  "references": [
+    {
+      "id": "warden",
+      "role": "identity",
+      "source": "references/warden.png",
+      "reviewed": false
+    }
+  ],
+  "first_frame_approved": false,
+  "text": {
+    "enabled": false
+  }
+}
