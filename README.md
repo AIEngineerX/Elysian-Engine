@@ -20,6 +20,8 @@ The CLI adds the story baseline to every prompt, but it cannot judge whether a s
 - **Run offline:** Python 3.9+, file access and command execution. Standard library only; no account, API key or paid service required.
 - **Generate media:** a separately configured provider and authorized account, supported model, permitted reference assets, upload access and explicit quote approval. This repository does not install or call a provider.
 - Agent-neutral does not mean every agent integration has been tested. Manual still generation has been validated; cross-agent and cross-platform rendering compatibility has not.
+- The 21-test offline suite passes on Python 3.9.6, 3.11.15 and 3.13.14 on macOS. This verifies the CLI contract, not agent instruction-following or Windows/Linux compatibility. The quickstart below uses POSIX shell syntax; other shells should invoke the same Python CLI with a new absolute external output path.
+- No zero-drift guarantee: source identity guidance and review gates reduce risk, but the compiler never inspects rendered pixels. An agent without image inspection must hand visual QA to a capable reviewer, leave checks pending, and never claim no drift.
 
 ## Give this to your agent
 

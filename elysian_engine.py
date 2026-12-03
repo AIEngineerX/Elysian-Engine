@@ -10,9 +10,9 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 IDENTITY = ('Warden of Elysium: adult muscular figure, teal skin, red lips, pale '
-            'half-lidded eyes, black-crested gunmetal helmet, dark armor and cape, '
+            'half-lidded eyes with readable dark pupils, black-crested gunmetal helmet, dark armor and cape, '
             'bronze shield on LEFT arm, spear in RIGHT hand, sandals. '
-            'Restrained deadpan; smirk is rare. Preserve approved reference style; '
+            'Restrained deadpan; smirk is rare. Never replace pupils with glowing eyes or slits. Preserve approved reference style; '
             'do not assume premium 3D is the source style.')
 LORE = ('Story baseline (community site https://elysian.earth/): ancient gatekeeper, '
         'field became city then chain; watches every block and admits what is fast enough. '
@@ -247,7 +247,7 @@ def package(b):
         blockers.append('First-frame approval required before animation.')
     if not m['match_source'] and mode != 'IMAGE':
         blockers.append('No source-motion match established; motion is creative direction only.')
-    return {'format_version': 1, 'mode': mode, 'model': b['model'], 'budget_usd': b['budget_usd'], 'references': b['references'], 'first_frame_approved': b.get('first_frame_approved', False), 'text': t, 'motion': m, 'reference_forensics': b.get('reference_forensics', {}), 'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review, 'ready_for_submission': False, 'blockers': blockers, 'adapter_plan': {'execution': 'manual only; no executable argv emitted without installed CLI schema verification', 'model_exact': b['model'], 'fallback_allowed': False, 'steps': ['Inspect installed Higgsfield CLI help and exact model input schema.', 'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.', 'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.', 'Obtain approval of identity, first frame, motion plan and exact quoted request.', 'Submit only after explicit authorization; preserve exact model and read back result.']}}
+    return {'format_version': 1, 'mode': mode, 'model': b['model'], 'budget_usd': b['budget_usd'], 'references': b['references'], 'first_frame_approved': b.get('first_frame_approved', False), 'text': t, 'motion': m, 'reference_forensics': b.get('reference_forensics', {}), 'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review, 'ready_for_submission': False, 'blockers': blockers, 'adapter_plan': {'execution': 'manual only; no executable argv emitted without installed CLI schema verification', 'model_exact': b['model'], 'fallback_allowed': False, 'steps': ['Inspect the selected provider interface documentation and exact model input schema.', 'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.', 'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.', 'Obtain approval of identity, first frame, motion plan and exact quoted request.', 'Submit only after explicit authorization; preserve exact model and read back result.']}}
 
 
 def output_dir(raw):

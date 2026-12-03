@@ -71,6 +71,17 @@ class Journey(unittest.TestCase):
             self.assertIn(phrase, prompt)
         self.assertFalse(json.loads((out / 'bundle.json').read_text())['ready_for_submission'])
 
+    def test_provider_neutral_identity_handoff(self):
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertNotIn('Higgsfield', json.dumps(data['adapter_plan']))
+        for phrase in ('readable dark pupils', 'Never replace pupils with glowing eyes',
+                       'shield on LEFT arm', 'spear in RIGHT hand'):
+            self.assertIn(phrase, data['prompt'])
+        self.assertFalse(data['quality_review']['no_drift_verified'])
+        self.assertFalse(data['ready_for_submission'])
+
     def test_text_opt_in(self):
         self.brief['text'] = {'enabled': True, 'content': 'ELYSlUM'}
         out = self.base / 'text'

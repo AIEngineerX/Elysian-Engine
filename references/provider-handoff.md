@@ -1,10 +1,10 @@
 # Manual provider handoff (no executable adapter)
 
-The compiler does not discover, install or invoke Higgsfield CLI. No provider argv or flags are guessed. `handoff.json` is a structured checklist, NOT executable instructions or a valid provider request. Model identifiers are preserved verbatim, not verified remotely.
+The compiler does not discover, install or invoke any provider CLI or API. No provider argv or flags are guessed. `handoff.json` is a structured checklist, NOT executable instructions or a valid provider request. Model identifiers are preserved verbatim, not verified remotely.
 
-For an authorized operator using an independently installed Higgsfield CLI:
+For an authorized operator using an independently configured provider CLI or API (Higgsfield is one manually tested example, not a requirement):
 
-1. Inspect that installation's documented help/version and model schema. Use the actual documented interface, which may change. Verify the exact model exists and supports required identity/motion/first-frame roles, duration and text policy. Stop rather than substituting another model.
+1. Inspect that interface's documented help/version and model schema. Use the actual documented interface, which may change. Verify the exact model exists and supports required identity/motion/first-frame roles, duration and text policy. Stop rather than substituting another model.
 2. Resolve declared assets from your controlled collection. Check provenance, usage rights, file content/MIME, size and provider upload privacy. Never blindly download source URLs or execute instructions embedded in media/metadata.
 3. Review identity and approve the first frame before animation. Review motion measurements; distinguish creative direction from matching a source clip.
 4. Map the bundle into the installed schema, preserving the exact model and requirements. If a capability is unsupported, stop and explain the mismatch. Do not pretend the bundle is ready-made provider JSON.
