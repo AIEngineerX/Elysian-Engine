@@ -4,9 +4,9 @@ These optional fields extend the offline brief. Old briefs still compile, with i
 
 ## Pin the source authority
 
-`identity_lock` accepts required `reference_id` and `sha256`, optional `approved` (default false) and `evidence`. The ID must select an `identity` reference: the canonical source identity authority, not an automatically promoted generated adaptation. The hash must be exactly 64 hexadecimal characters (either case, preserved exactly), declaring SHA256 of the original source file bytes, not a URL, filename, decoded pixels or a derivative. Calculate it separately against the controlled source. No source is opened, downloaded or hashed by this compiler.
+`identity_lock` accepts required `reference_id` and `sha256`, optional `approved` (default false) and `evidence`. The ID must select an `identity` reference: the canonical source identity authority, not an automatically promoted generated adaptation. The hash must be exactly 64 hexadecimal characters (either case, preserved exactly), declaring SHA256 of the original source file bytes, not a URL, filename, decoded pixels or a derivative. The compiler fills the bundled identity lock and checks the sheet against its manifest. For external sources, calculate the hash separately. The compiler never opens those paths.
 
-Approval requires both a reviewed reference and a nonempty evidence note. A valid hash never grants approval. The bundle preserves the ID, declared source and hash together; `basis: human_declaration` and `source_bytes_verified: false` remain explicit even after approval. The machine checks hash syntax and reference linkage only. Changing the source or its bytes requires a new pin and renewed human approval; the stateless compiler cannot detect a falsely reused hash or enforce historical immutability.
+Approval requires both a reviewed reference and a nonempty evidence note. A valid hash never grants approval. The bundle records the reference ID, source and hash. Only the bundled sheet receives `source_bytes_verified: true`. Approval remains a human declaration. Changing the source or its bytes requires a new pin and renewed human approval; the stateless compiler cannot detect a falsely reused hash or enforce historical immutability.
 
 Compare production adaptations against this source authority; keep adaptation/finish choices in evidence and reference-forensics notes. Do not substitute a polished generated sheet for the source lock. Keep private evidence and assets outside the repository.
 
@@ -16,7 +16,11 @@ Still references optionally declare `layout: single_frame` or `layout: multi_pan
 
 ## Review contract
 
-`quality_review` accepts `checks`, optional `audio_required` boolean and `audio_scope_notes`. `checks` is an object with these optional keys:
+After generation, add a top-level `render` object with `request_digest` from the prepared request and `artifact_sha256` from the exact output file. For manual handoffs, hash the saved exact request record. Both values are SHA256 hex strings. Keep the original brief and set any audio scope before running `inspect`.
+
+Inspect the actual output. Record the checks with evidence and copy the current output field `quality_review.review_digest` into the input field of the same name only for that review. The digest covers the brief including render identifiers, the compiled prompt and audio scope. A missing or mismatched digest resets passes to `not_reviewed` and keeps failures visible. The report sets `bound` when the supplied digest matches. Never refresh a digest to carry old passes forward without inspecting the new artifact.
+
+`quality_review` accepts `review_digest`, `checks`, optional `audio_required` boolean and `audio_scope_notes`. `checks` is an object with these optional keys:
 
 | Check | Human inspection required |
 | --- | --- |
@@ -28,7 +32,7 @@ Still references optionally declare `layout: single_frame` or `layout: multi_pan
 | `motion_match` | Actual clip compared with reviewed source motion and measured descriptors. |
 | `audio` | Actual audio, intended sound/voice, synchronization and unwanted content. |
 
-Each check has required `status` (`pass`, `fail`, `not_reviewed`) and optional `evidence` text. Pass and fail require nonempty evidence. Omitted checks become `not_reviewed`; arbitrary status values and machine-verification claims in input are rejected. Notes should identify the inspected artifact/version, compared source, frame/time range and concrete observations. This minimal schema does not authenticate reviewers or bind a review to output bytes: discard stale reviews after any media, reference, text-policy or motion change.
+Each check has required `status` (`pass`, `fail`, `not_reviewed`) and optional `evidence` text. Pass and fail require nonempty evidence. Omitted checks become `not_reviewed`; arbitrary status values and machine-verification claims in input are rejected. Notes should identify the inspected artifact/version, compared source, frame/time range and concrete observations. The compiler checks declared hashes only. It cannot authenticate reviewers or detect changed bytes behind an unchanged declaration.
 
 Identity, anatomy/props, finish and unwanted text always apply. Temporal continuity applies outside IMAGE; motion matching additionally requires `motion.match_source:true`. Audio defaults required outside IMAGE. Explicit `audio_required:false` requires `audio_scope_notes` explaining a silent/no-audio scope; this is a human declaration, not track detection. `audio_required:true` can require review even in IMAGE mode for a separately scoped accompanying track.
 

@@ -18,8 +18,9 @@ FORBIDDEN_DIRS = {'__pycache__', 'node_modules', '.venv', 'venv', 'dist', 'build
 FORBIDDEN_SUFFIXES = {'.pyc', '.pyo', '.whl', '.zip', '.tar', '.gz', '.sqlite', '.db', '.pem', '.key', '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.mov', '.webm'}
 ALLOWED_SUFFIXES = {'.py', '.md', '.json', '.txt'}
 ALLOWED_NAMES = {'LICENSE', 'NOTICE', '.gitignore'}
-# Reviewed metadata-free README preview only; changes require a new review.
+# Only these exact reviewed assets are permitted.
 REVIEWED_MEDIA = {
+    'assets/identity/elysian.webp': '4dbb75a7dbaeaa1ecc984b41c290b41a2e95178ed97fe9bf2dd3d587107d5d16',
     'assets/warden-storm-preview.jpg': 'e19f4e5c9d9a7dfe95d9863cf61212e10382d3e67fc9134177e72acbb23a361e',
 }
 
@@ -67,6 +68,13 @@ def scan(root):
             else:
                 findings.append({'path': str(rel), 'reason': 'special filesystem entry'})
     walk(root)
+    sheet = 'assets/identity/elysian.webp'
+    if (root / 'elysian_engine.py').is_file():
+        if not (root / sheet).is_file():
+            findings.append({'path': sheet, 'reason': 'missing identity sheet'})
+        manifest = root / 'assets/identity/manifest.json'
+        if not manifest.is_file():
+            findings.append({'path': 'assets/identity/manifest.json', 'reason': 'missing identity manifest'})
     return {'checked_files': checked, 'findings': findings, 'scope': 'current tree except .git; heuristic only, no history or provenance audit'}
 
 

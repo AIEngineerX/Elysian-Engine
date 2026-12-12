@@ -7,7 +7,8 @@
     {
       "id": "warden",
       "role": "identity",
-      "source": "references/warden.png",
+      "source": "assets/identity/elysian.webp",
+      "layout": "multi_panel",
       "reviewed": false
     }
   ],

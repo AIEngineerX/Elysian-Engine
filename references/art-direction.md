@@ -22,7 +22,7 @@ Select references anew for each brief. No permanent requirement for a particular
 4. Record intended variation and the likely failure to inspect. Keep identity, equipment, text and approval constraints distinct from optional art direction.
 5. Confirm that the actual provider request includes the intended supported reference inputs. Mentioning an inspected image in prose does not attach it. Do not mislabel finish or scene sources as canonical identity merely to satisfy an interface.
 
-The current compiler/adapter does not provide separate finish and scene reference roles; the still adapter accepts identity references only. Keep role notes outside the strict brief schema. If separate finish/scene conditioning is needed, follow the separately authorized [manual provider handoff](provider-handoff.md) with verified model capabilities and reference mapping. Do not invent schema fields or bypass adapter checks. Keep assets, provider identifiers and production notes outside this repository.
+For IMAGE, use `identity`, `finish` and `scene` roles in attachment order. The prompt identifies numbered images when finish or scene references are present. Only identity references can anchor the identity lock. These roles guide a shared image list. Verify that the selected model accepts the count and preserves ordering. If it cannot represent the intended conditioning, stop and review the [manual provider handoff](provider-handoff.md). Keep assets and provider identifiers outside the repository.
 
 ## Review the result, not the prompt
 

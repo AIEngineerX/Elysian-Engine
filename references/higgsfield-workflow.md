@@ -26,7 +26,7 @@ No operation uploads media. References must already be provider-hosted UUIDs obt
 
 ## Prepare the brief and configuration
 
-First run the offline compiler and review its prompt. Start from the documented brief schema, not a bundle relabeled as provider JSON. For this adapter, use an explicit `IMAGE`, `MINI`, `SCENE` or `BUMPER` mode, an exact model ID, reviewed references and an approved `identity_lock`. Retain the canonical identity source and its declared digest. These declarations are not automatic media inspection.
+First run the offline compiler and review its prompt. Start from the documented brief schema, not a bundle relabeled as provider JSON. For this adapter, use an explicit `IMAGE`, `MINI`, `SCENE` or `BUMPER` mode, an exact model ID, reviewed references and an approved `identity_lock`. Retain the canonical identity source and its declared digest. Map `warden` to the hosted UUID of the verified sheet. The adapter records that UUID as `bundled_identity` and rechecks the local hash before quote, approval and submission. Verify upload provenance separately because a UUID cannot prove remote byte equality. These declarations are not automatic media inspection.
 
 Create a private configuration file outside the checkout. This schematic still configuration uses placeholders that must be replaced with real, authorized values; it is not a runnable model preset:
 
@@ -41,15 +41,17 @@ Create a private configuration file outside the checkout. This schematic still c
 - Map **every** brief reference `id` exactly once to a hosted UUID. Do not put paths or URLs in this mapping.
 - `params` contains only parameters supported by the discovered schema (for example a supported resolution or aspect ratio). Specify model `mode` explicitly if present in its schema. Required fields must be supplied; other declared schema defaults are materialized in the request.
 - Do not supply `prompt`, media parameters, wait/JSON/help flags or batch/count parameters. The adapter derives the prompt and role mapping; overrides are refused. Scalar string/integer/number/boolean types and enums are checked; this is not a general validator for every provider constraint.
-- Stills accept identity references only and require identity conditioning. Identity references map to `image_references`.
+- Stills require identity conditioning. Identity, finish and scene images map to `image_references` in brief order. Check `image_roles` against that order and confirm model limits. Role separation relies on prompt guidance.
 - Motion requires exactly one reviewed `first_frame` reference with `layout: "single_frame"`, `first_frame_approved: true`, and a hosted UUID distinct from identity references. It maps to `start_image`; motion references map to `video_references`.
 - For video schemas exposing `duration`, set it explicitly to the brief duration (default 4 seconds). For schemas exposing `generate_audio`, set an explicit boolean.
 - `identity_conditioning` defaults to true. Only for video, false omits `image_references` while preserving identity provenance and requiring the approved first frame. This can accommodate frame-only conditioning; it does not prove identity fidelity. Unsupported reference roles fail closed.
 
+Set `BUNDLE` to the compiled directory. Review its prompt. Preparation rejects differences from the current compiled brief before contacting the provider. Change the brief and recompile to revise a prompt.
+
 Choose an absolute, nonexistent state directory outside the checkout, with an operator-controlled parent and no symlinks. The following shell variables stand for private paths or values obtained at the preceding step; do not paste real identifiers into public documentation:
 
 ```sh
-python3 higgsfield_adapter.py prepare --brief "$BRIEF" --config "$CONFIG" --state "$STATE"
+python3 higgsfield_adapter.py prepare --brief "$BRIEF" --prompt "$BUNDLE/prompt.txt" --config "$CONFIG" --state "$STATE"
 ```
 
 Inspect the resulting `request.json` privately: exact model, compiled prompt, reference roles, effective parameters, identity lock, schema and CLI/workspace context. Preparation does not grant spend approval. Changes require a new prepared state and fresh approvals, not hand-edited records.

@@ -41,7 +41,7 @@ class SceneEquipment(unittest.TestCase):
                 self.assertEqual(bundle['scene_equipment'], self.equipment)
                 self.assertFalse(bundle['ready_for_submission'])
                 self.assertFalse(bundle['identity_lock']['approved'])
-                self.assertFalse(bundle['first_frame_approved'])
+                self.assertEqual('first_frame_approved' in bundle, mode != 'IMAGE')
                 self.assertEqual(bundle['quality_review']['status'], 'not_reviewed')
                 if mode != 'IMAGE':
                     self.assertIn('First-frame approval required before animation.', bundle['blockers'])

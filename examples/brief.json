@@ -5,7 +5,7 @@
   "budget_usd": 5,
   "duration_seconds": 4,
   "references": [
-    {"id": "warden", "role": "identity", "source": "references/warden.png", "reviewed": false}
+    {"id": "warden", "role": "identity", "source": "assets/identity/elysian.webp", "layout": "multi_panel", "reviewed": false}
   ],
   "first_frame_approved": false,
   "motion": {"match_source": false, "action": "One deliberate planted step; restrained expression."}

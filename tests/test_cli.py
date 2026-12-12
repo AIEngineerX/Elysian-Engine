@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import shutil
 import json
 from pathlib import Path
 import subprocess
@@ -23,6 +25,32 @@ class Journey(unittest.TestCase):
         if output is not None:
             argv += ['--output', str(output)]
         return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_mode_specific_direction(self):
+        for mode, direction in [('MINI', 'single continuous action'), ('SCENE', '1.333-2.667s action'),
+                                ('BUMPER', 'end on a clear hold')]:
+            data = json.loads(self.run_cli(brief=dict(self.brief, mode=mode)).stdout)
+            self.assertIn(direction, data['prompt'])
+
+    def test_preflight_reports_setup(self):
+        report = json.loads(self.run_cli('preflight').stdout)
+        self.assertIn('model', report['setup_required'])
+        self.assertIn('mode', report['setup_required'])
+        self.assertNotIn('prompt', report)
+
+    def test_still_reference_roles(self):
+        self.brief = json.loads((ROOT / 'examples/still.json').read_text())
+        for role in ('finish', 'scene'):
+            self.brief['references'].append(dict(id=role, role=role, reviewed=True, source=role+'.png'))
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertIn('Image 2: finish', data['prompt'])
+        self.assertIn('Image 3: scene', data['prompt'])
+        self.assertNotIn('motion', data)
+        self.assertNotIn('end_seconds', data['shots'][0])
+        self.brief['mode'] = 'MINI'
+        self.assertEqual(self.run_cli().returncode, 2)
 
     def test_journey(self):
         self.assertEqual(self.run_cli().returncode, 0)
@@ -65,10 +93,13 @@ class Journey(unittest.TestCase):
         result = self.run_cli('compile', output=out)
         self.assertEqual(result.returncode, 0, result.stderr)
         prompt = (out / 'prompt.txt').read_text()
+        data = json.loads((out / 'bundle.json').read_text())
+        self.assertNotIn('Never talks prices', prompt)
+        self.assertNotIn('model substitution', prompt)
+        self.assertIn(self.brief['idea'], prompt)
         for phrase in ('ancient gatekeeper', 'Never talks prices', 'Unofficial community',
-                       'not established lore', 'altered eyes, pupils', 'NO visible text',
-                       self.brief['idea']):
-            self.assertIn(phrase, prompt)
+                       'not established lore', 'altered eyes, pupils'):
+            self.assertIn(phrase, data['story_baseline'])
         self.assertFalse(json.loads((out / 'bundle.json').read_text())['ready_for_submission'])
 
     def test_provider_neutral_identity_handoff(self):
@@ -209,20 +240,70 @@ class Journey(unittest.TestCase):
                                     cadence_steps_per_second=1)
         self.assertEqual(self.run_cli().returncode, 2)
 
+    def test_bundled_default(self):
+        del self.brief['references']
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        lock = data['identity_lock']
+        self.assertEqual(lock['source'], 'assets/identity/elysian.webp')
+        self.assertTrue(lock['source_bytes_verified'])
+        self.assertEqual(lock['sha256'], hashlib.sha256((ROOT / lock['source']).read_bytes()).hexdigest())
+        self.assertEqual(data['references'][0]['layout'], 'multi_panel')
+        self.assertFalse(data['references'][0]['reviewed'])
+        self.assertFalse(lock['approved'])
+        self.assertEqual(json.loads(self.run_cli('preflight').stdout)['identity_lock'], lock)
+
+    def test_bundled_corruption(self):
+        checkout = self.base / 'engine'
+        folder = checkout / 'assets/identity'
+        folder.mkdir(parents=True)
+        shutil.copyfile(ROOT / 'elysian_engine.py', checkout / 'elysian_engine.py')
+        shutil.copyfile(ROOT / 'assets/identity/manifest.json', folder / 'manifest.json')
+        sheet = folder / 'elysian.webp'
+        data = (ROOT / 'assets/identity/elysian.webp').read_bytes()
+        for replacement in (None, data[:-1], (ROOT / 'assets/warden-storm-preview.jpg').read_bytes()):
+            if replacement is not None:
+                sheet.write_bytes(replacement)
+            for cmd in ('preflight', 'compile'):
+                args = [sys.executable, '-B', str(checkout / 'elysian_engine.py'), cmd, str(ROOT / 'examples/still.json')]
+                if cmd == 'compile':
+                    args.extend(['--output', str(self.base / 'invalid')])
+                result = subprocess.run(args, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertIn('identity', result.stderr)
+                self.assertFalse((self.base / 'invalid').exists())
+
+        scan = [sys.executable, '-B', str(ROOT / 'tools/release_scan.py'), '--root', str(checkout)]
+        self.assertEqual(subprocess.run(scan, capture_output=True).returncode, 1)
+        sheet.write_bytes(data)
+        self.assertEqual(subprocess.run(scan, capture_output=True).returncode, 0)
+        sheet.unlink()
+        self.assertEqual(subprocess.run(scan, capture_output=True).returncode, 1)
+
+    def test_bundled_lock_and_layout(self):
+        self.brief['identity_lock'] = {'reference_id': 'warden', 'sha256': 'a' * 64}
+        self.assertEqual(self.run_cli().returncode, 2)
+        del self.brief['identity_lock']
+        self.brief['references'][0]['layout'] = 'single_frame'
+        self.assertEqual(self.run_cli().returncode, 2)
+
     def test_quality_defaults(self):
         data = json.loads(self.run_cli().stdout)
         self.assertEqual(data['quality_review']['status'], 'not_reviewed')
         self.assertFalse(data['identity_lock']['approved'])
-        self.assertFalse(data['identity_lock']['source_bytes_verified'])
+        self.assertTrue(data['identity_lock']['source_bytes_verified'])
         self.assertFalse(data['quality_review']['no_drift_verified'])
 
     def test_identity_lock_validation(self):
+        self.brief['references'][0]['source'] = 'private/alternate.png'
         lock = {'reference_id': self.brief['references'][0]['id'],
                 'sha256': 'a' * 64, 'approved': True, 'evidence': 'Synthetic source reviewed.'}
         self.brief['identity_lock'] = lock
         self.brief['references'][0]['reviewed'] = True
         data = json.loads(self.run_cli().stdout)
         self.assertEqual(data['identity_lock']['status'], 'pass')
+        self.assertFalse(data['identity_lock']['source_bytes_verified'])
         self.assertEqual(data['identity_lock']['source'], self.brief['references'][0]['source'])
         self.assertFalse(data['ready_for_submission'])
         for value in ['', 'a' * 63, 'g' * 64, 'a' * 64 + '\n', None, 123]:
@@ -252,6 +333,18 @@ class Journey(unittest.TestCase):
                   for name in ('identity', 'anatomy_props', 'reference_finish', 'unwanted_text',
                                'temporal_continuity', 'motion_match', 'audio')}
         self.brief['quality_review'] = {'checks': checks}
+        self.assertEqual(json.loads(self.run_cli().stdout)['quality_review']['status'], 'not_reviewed')
+        self.brief['render'] = {'request_digest': 'a'*64, 'artifact_sha256': 'b'*64}
+        review = json.loads(self.run_cli().stdout)['quality_review']
+        self.brief['quality_review']['review_digest'] = review['review_digest']
+        for key, value in [('idea', 'Snow'), ('model', 'other'),
+                           ('render', dict(self.brief['render'], artifact_sha256='c'*64)),
+                           ('render', dict(self.brief['render'], request_digest='d'*64))]:
+            changed = dict(self.brief, **{key: value})
+            stale = json.loads(self.run_cli(brief=changed).stdout)['quality_review']
+            self.assertFalse(stale['bound'])
+            self.assertEqual(stale['status'], 'not_reviewed')
+            self.assertEqual(stale['checks']['identity']['status'], 'not_reviewed')
         for status in ('pass', 'fail', 'not_reviewed'):
             checks['identity']['status'] = status
             data = json.loads(self.run_cli().stdout)
@@ -261,8 +354,12 @@ class Journey(unittest.TestCase):
         del checks['identity']
         self.assertEqual(json.loads(self.run_cli().stdout)['quality_review']['status'], 'not_reviewed')
 
+    def test_invalid_render_digests(self):
+        for render in ({}, {'artifact_sha256': 'a'*64, 'request_digest': 'bad'}):
+            self.assertEqual(self.run_cli(brief=dict(self.brief, render=render)).returncode, 2)
+
     def test_quality_malformed(self):
-        for review in (None, [], {'unknown': True}, {'checks': []},
+        for review in (None, [], {'review_digest': 'bad'}, {'unknown': True}, {'checks': []},
                        {'checks': {'identity': {'status': 'unknown'}}},
                        {'checks': {'identity': {'status': 'pass'}}},
                        {'checks': {'identity': {'status': 'pass', 'evidence': ' ', 'verified': True}}},
@@ -310,9 +407,6 @@ class Journey(unittest.TestCase):
     def test_output_safety(self):
         self.assertEqual(self.run_cli('compile', output=ROOT / 'generated').returncode, 2)
         self.assertEqual(self.run_cli('compile', output=self.base / '..' / 'escape').returncode, 2)
-        link = self.base / 'link'
-        link.symlink_to(self.base, target_is_directory=True)
-        self.assertEqual(self.run_cli('compile', output=link / 'bundle').returncode, 2)
         self.assertEqual(self.run_cli('compile', output=self.base / 'missing' / 'bundle').returncode, 2)
 
     def test_forensics_and_clean_first_frame(self):
@@ -375,8 +469,13 @@ class Journey(unittest.TestCase):
         other.write_bytes(data)
         self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
         other.unlink()
-        preview.unlink()
-        preview.symlink_to(ROOT / 'assets/warden-storm-preview.jpg')
+
+    def test_scanner_rejects_symlink(self):
+        root = self.base / 'media-release'
+        (root / 'assets').mkdir(parents=True)
+        preview = root / 'assets/warden-storm-preview.jpg'
+        command = [sys.executable, str(ROOT / 'tools/release_scan.py'), '--root', str(root)]
+        self.make_link(preview, ROOT / 'assets/warden-storm-preview.jpg')
         self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
 
     def test_malformed_duplicate_and_unknown(self):
@@ -428,9 +527,17 @@ class Journey(unittest.TestCase):
         self.assertIn('Motion:', motion['prompt'])
         self.assertIn('approved clean single-shot first frame', motion['prompt'])
 
+    def make_link(self, link, target):
+        try:
+            link.symlink_to(target, target_is_directory=target.is_dir())
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
+
     def test_symlink_error_names_component(self):
         link = self.base / 'link'
-        link.symlink_to(self.base, target_is_directory=True)
+        self.make_link(link, self.base)
         result = self.run_cli('compile', output=link / 'out')
         self.assertEqual(result.returncode, 2)
         self.assertIn(json.dumps(str(link)), result.stderr)

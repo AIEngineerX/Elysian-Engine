@@ -1,0 +1,10 @@
+{
+  "character": "Elysian",
+  "version": 1,
+  "file": "assets/identity/elysian.webp",
+  "sha256": "4dbb75a7dbaeaa1ecc984b41c290b41a2e95178ed97fe9bf2dd3d587107d5d16",
+  "layout": "multi_panel",
+  "authority": "canonical_identity",
+  "provenance": "Project-designated Warden of Elysium character production sheet, Elysian.webp",
+  "license": "Artwork excluded from the MIT license. See NOTICE for usage and redistribution."
+}

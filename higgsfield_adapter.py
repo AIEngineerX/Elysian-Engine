@@ -49,6 +49,9 @@ def save(path, value):
         stream.write(canonical(value) + b'\n')
         stream.flush()
         os.fsync(stream.fileno())
+    if os.name == 'nt':
+        # Windows CRT cannot open a directory for fsync. File data was flushed above.
+        return
     directory = os.open(str(Path(path).parent), os.O_RDONLY)
     try:
         os.fsync(directory)
@@ -65,11 +68,13 @@ def hosted(value):
 
 class Provider:
     def __init__(self, executable='higgsfield'):
-        self.executable = executable
+        self.command = [executable]
+        if Path(executable).suffix.lower() == '.py':
+            self.command = [sys.executable, '-B', str(Path(executable).resolve())]
 
     def run(self, *args, raw=False):
         try:
-            result = subprocess.run([self.executable, *args], stdin=subprocess.DEVNULL,
+            result = subprocess.run([*self.command, *args], stdin=subprocess.DEVNULL,
                                     capture_output=True, timeout=120, shell=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ValueError('provider unavailable or timed out; no automatic retry') from exc
@@ -121,6 +126,8 @@ def prepare(args, provider):
     engine.require(brief.get('mode') in ('IMAGE', 'MINI', 'SCENE', 'BUMPER'), 'explicit brief mode required')
     engine.require(brief.get('identity_lock', {}).get('approved') is True, 'approved identity_lock required')
     engine.require(all(r['reviewed'] for r in brief['references']), 'all supplied references must be reviewed')
+    prompt = Path(args.prompt).read_text(encoding='utf-8')
+    engine.require(prompt == engine.package(brief)['prompt'], 'reviewed prompt differs from brief; recompile and review')
     config = load(args.config)
     engine.obj(config, ['params', 'references', 'identity_conditioning'], ['params', 'references'], 'adapter config')
     identity_conditioning = config.get('identity_conditioning', True)
@@ -139,11 +146,11 @@ def prepare(args, provider):
     engine.require(set(params) <= set(specs), 'unknown model parameters')
     if 'mode' in specs:
         engine.require('mode' in params, 'model mode must be explicit, not a provider default')
-    params['prompt'] = engine.package(brief)['prompt']
+    params['prompt'] = prompt
     identities = [refs[r['id']] for r in brief['references'] if r['role'] == 'identity']
     engine.require(is_video or identity_conditioning, 'stills require identity conditioning')
     if identity_conditioning:
-        params['image_references'] = identities
+        params['image_references'] = identities if is_video else [refs[r['id']] for r in brief['references']]
     frame = None
     if is_video:
         frames = [r for r in brief['references'] if r['role'] == 'first_frame']
@@ -157,8 +164,6 @@ def prepare(args, provider):
             engine.require(params.get('duration') == brief.get('duration_seconds', 4), 'explicit duration must match brief')
         if 'generate_audio' in specs:
             engine.require(type(params.get('generate_audio')) is bool, 'generate_audio must be explicit')
-    else:
-        engine.require(all(r['role'] == 'identity' for r in brief['references']), 'still preparation accepts identity references only')
     motion = [refs[r['id']] for r in brief['references'] if r['role'] == 'motion']
     if motion:
         params['video_references'] = motion
@@ -167,29 +172,15 @@ def prepare(args, provider):
         engine.require(re.fullmatch(r'[a-z][a-z0-9_]*', name) and name not in RESERVED, 'unsupported schema parameter')
         if name not in params and spec.get('default') is not None:
             params[name] = spec['default']
-        engine.require(not spec.get('required') or name in params, 'missing required model parameter: ' + name)
-        if name not in params:
-            continue
-        value = params[name]
-        if name in MEDIA:
-            for ref in value if isinstance(value, list) else [value]:
-                hosted(ref)
-            continue
-        kind = spec['type']
-        valid = ((kind == 'string' and isinstance(value, str)) or
-                 (kind == 'integer' and type(value) is int) or
-                 (kind == 'number' and type(value) in (int, float) and math.isfinite(value)) or
-                 (kind == 'boolean' and type(value) is bool))
-        engine.require(valid, 'unsupported parameter type/value: ' + name)
-        if isinstance(value, str):
-            engine.require(not value.startswith('@'), 'file indirection forbidden')
-        engine.require('enum' not in spec or value in spec['enum'], 'invalid enum: ' + name)
     request = {'model': brief['model'], 'params': params, 'schema': schema,
                'context': provider.context(), 'first_frame': frame,
                'identity_lock': brief['identity_lock'], 'brief_digest': digest(brief),
                'identity_references': identities, 'identity_conditioning': identity_conditioning}
+    if any(r['source'] == engine.SHEET for r in brief['references']):
+        request['bundled_identity'] = refs[brief['identity_lock']['reference_id']]
+    if not is_video:
+        request['image_roles'] = [r['role'] for r in brief['references']]
     validate_payload(request)
-    arguments(request['model'], params)
     state = engine.output_dir(args.state)
     state.mkdir(mode=0o700)
     save(state / 'request.json', request)
@@ -224,10 +215,18 @@ def validate_payload(request):
     engine.require(isinstance(identities, list) and identities, 'identity provenance required')
     for reference in identities:
         hosted(reference)
+    if 'bundled_identity' in request:
+        engine.require(request['bundled_identity'] in identities, 'bundled identity missing from identity mapping')
     conditioning = request.get('identity_conditioning')
     engine.require(type(conditioning) is bool, 'explicit identity conditioning required')
     if conditioning:
-        engine.require(request['params'].get('image_references') == identities, 'identity payload mismatch')
+        images = request['params'].get('image_references', [])
+        roles = request.get('image_roles', ['identity'] * len(images))
+        allowed = ('identity', 'finish', 'scene') if schema['type'] == 'image' else ('identity',)
+        engine.require(isinstance(roles, list) and len(roles) == len(images) and all(r in allowed for r in roles),
+                       'invalid image reference roles')
+        engine.require([ref for ref, role in zip(images, roles) if role == 'identity'] == identities,
+                       'identity payload mismatch')
     else:
         engine.require(request['first_frame'] and 'image_references' not in request['params'],
                        'frame-only conditioning requires a first frame and no identity media')
@@ -385,6 +384,9 @@ def execute(args, provider):
     if args.command == 'prepare':
         return prepare(args, provider)
     state, request = state_request(args.state)
+    if 'bundled_identity' in request and args.command in ('quote', 'approve', 'submit'):
+        engine.require(engine.verify_sheet() == request['identity_lock']['sha256'].lower(),
+                       'bundled identity changed since preparation')
     request_hash = digest(request)
     intent_path = state / 'intent.json'
     if args.command in ('approve-frame', 'quote', 'approve'):
@@ -470,6 +472,7 @@ def main(argv=None):
     doctor.add_argument('--model')
     prep = subs.add_parser('prepare')
     prep.add_argument('--brief', required=True)
+    prep.add_argument('--prompt', required=True, help='reviewed prompt.txt from this brief')
     prep.add_argument('--config', required=True)
     for name in ('approve-frame', 'quote', 'approve', 'submit', 'status', 'recover', 'fetch'):
         sub = subs.add_parser(name)

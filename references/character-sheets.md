@@ -1,5 +1,7 @@
 # Character sheets, production adaptation and quality
 
+The [bundled production sheet](../assets/identity/elysian.webp) is the project-designated canonical reference. Check its [manifest](../assets/identity/manifest.json) and inspect the sheet before use.
+
 Maintain two distinct authorities:
 
 1. **Canonical source identity sheet:** evidence for who the character is: face, silhouette, proportions, palette, costume and owned props. Review source provenance; do not infer new lore.

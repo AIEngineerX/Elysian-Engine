@@ -28,7 +28,7 @@ class AdapterTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name).resolve()
-        self.cli = self.base / 'provider-fixture'
+        self.cli = self.base / 'provider-fixture.py'
         shutil.copyfile(ROOT / 'tests/fixtures/higgsfield_provider.py', self.cli)
         self.cli.chmod(0o700)
         self.config = self.base / 'fixture-config.json'
@@ -61,10 +61,14 @@ class AdapterTests(unittest.TestCase):
     def action(self, command, *args, **kwargs):
         return self.call(command, '--state', self.state, *args, **kwargs)
 
-    def prepare(self, ok=True):
+    def prepare(self, ok=True, edit_prompt=False):
         self.brief_path.write_text(json.dumps(self.brief))
         self.mapping_path.write_text(json.dumps(self.mapping))
-        return self.call('prepare', '--brief', self.brief_path, '--config', self.mapping_path,
+        prompt = self.base / 'prompt.txt'
+        prompt.write_text(adapter.engine.package(adapter.engine.load(self.brief_path))['prompt'], encoding='utf-8')
+        if edit_prompt:
+            prompt.write_text('different prompt')
+        return self.call('prepare', '--brief', self.brief_path, '--prompt', prompt, '--config', self.mapping_path,
                          '--state', self.state, ok=ok)
 
     def approve(self):
@@ -115,6 +119,36 @@ class AdapterTests(unittest.TestCase):
                                   'resolution': '720p', 'aspect_ratio': '16:9', 'dynamic_range': 'sdr'}
         self.mapping['identity_conditioning'] = False
         self.scenario_set(model='kling4_0')
+
+    def test_edited_prompt_refused_before_provider(self):
+        self.assertIn('prompt differs', self.prepare(ok=False, edit_prompt=True))
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_bundled_identity_mapping(self):
+        self.brief['references'][0]['source'] = adapter.engine.SHEET
+        self.brief['identity_lock']['sha256'] = adapter.engine.verify_sheet()
+        self.prepare()
+        request = adapter.load(self.state / 'request.json')
+        self.assertEqual(request['bundled_identity'], IDENTITY)
+        self.assertIn(IDENTITY, request['params']['image_references'])
+        request['bundled_identity'] = FRAME
+        with self.assertRaisesRegex(ValueError, 'bundled identity'):
+            adapter.validate_payload(request)
+        request['bundled_identity'] = IDENTITY
+        request['identity_lock']['sha256'] = '0' * 64
+        (self.state / 'request.json').write_text(json.dumps(request))
+        self.assertIn('bundled identity changed', self.action('quote', ok=False))
+        self.assertFalse(self.calls(['generate', 'cost']))
+
+    def test_still_ordered_references(self):
+        self.brief['references'].insert(0, dict(role='scene', id='gate', reviewed=True, source='gate.png'))
+        self.mapping['references']['gate'] = FRAME
+        self.prepare()
+        request = adapter.load(self.state / 'request.json')
+        self.assertEqual(request['identity_references'], [IDENTITY])
+        self.assertEqual(request['params']['image_references'], [FRAME, IDENTITY])
+        self.assertIn('Image 1: scene', request['params']['prompt'])
 
     def test_case_variant_identity_cannot_be_first_frame(self):
         self.kling()
@@ -240,7 +274,11 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(cost[-1][2:], create[2:])
         self.assertEqual(create[create.index('--aspect_ratio') + 1], '16:9')
         self.assertEqual(create[create.index('--image-references') + 1], IDENTITY)
-        self.assertEqual((self.state / 'intent.json').stat().st_mode & 0o777, 0o600)
+        intent = self.state / 'intent.json'
+        self.assertEqual(adapter.load(intent)['approval_digest'], approval)
+        self.assertEqual(adapter.load(intent)['request_digest'], adapter.digest(request))
+        if os.name == 'posix':
+            self.assertEqual(intent.stat().st_mode & 0o777, 0o600)
 
     def test_video_needs_separate_frame_consent(self):
         self.video()
@@ -429,7 +467,12 @@ class AdapterTests(unittest.TestCase):
     def test_state_symlink_refused(self):
         self.prepare()
         alias = self.base / 'alias'
-        alias.symlink_to(self.state)
+        try:
+            alias.symlink_to(self.state, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
         self.call('quote', '--state', alias, ok=False)
         self.assertFalse(self.calls(['generate', 'cost']))
 

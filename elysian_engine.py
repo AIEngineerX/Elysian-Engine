@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Offline Elysian brief compiler. No network, provider execution or asset reads."""
+"""Offline Elysian brief compiler. No network, provider execution or arbitrary asset reads."""
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path, PurePosixPath
@@ -9,11 +10,11 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
+SHEET = 'assets/identity/elysian.webp'
 IDENTITY = ('Warden of Elysium: adult muscular figure, teal skin, red lips, pale '
             'half-lidded eyes with readable dark pupils, black-crested gunmetal helmet, dark armor and cape, '
             'bronze shield on LEFT arm, spear in RIGHT hand, sandals. '
-            'Restrained deadpan; smirk is rare. Never replace pupils with glowing eyes or slits. Preserve approved reference style; '
-            'do not assume premium 3D is the source style.')
+            'Restrained deadpan; smirk is rare. Never replace pupils with glowing eyes or slits. Ancient, unhurried gatekeeper.')
 LORE = ('Story baseline (community site https://elysian.earth/): ancient gatekeeper, '
         'field became city then chain; watches every block and admits what is fast enough. '
         'Deadpan, few words, no exclamation marks, unimpressed by speed or status. '
@@ -96,9 +97,18 @@ def validate_review(b):
             text(lock.get('evidence'), 'identity_lock.evidence')
         if lock.get('approved', False):
             require(any(r['id'] == lock['reference_id'] and r['reviewed'] for r in b['references']), 'identity lock approval requires reviewed source')
+    if 'render' in b:
+        keys = ['request_digest', 'artifact_sha256']
+        obj(b['render'], keys, keys, 'render')
+        for key in keys:
+            require(isinstance(b['render'][key], str) and re.fullmatch('[0-9a-fA-F]{64}', b['render'][key]),
+                    'render.' + key + ' must be a SHA256 digest')
     if 'quality_review' in b:
         review = b['quality_review']
-        obj(review, ['checks', 'audio_required', 'audio_scope_notes'], (), 'quality_review')
+        obj(review, ['checks', 'audio_required', 'audio_scope_notes', 'review_digest'], (), 'quality_review')
+        if 'review_digest' in review:
+            require(isinstance(review['review_digest'], str) and re.fullmatch('[0-9a-f]{64}', review['review_digest']),
+                    'invalid quality_review.review_digest')
         if 'audio_required' in review:
             boolean(review['audio_required'], 'quality_review.audio_required')
         if 'audio_scope_notes' in review or review.get('audio_required') is False:
@@ -112,8 +122,14 @@ def validate_review(b):
                 text(check.get('evidence'), 'quality_review.' + name + '.evidence')
 
 
-def review_report(b, mode, policy):
+def review_report(b, mode, policy, prompt):
     review = b.get('quality_review', {})
+    review_digest = None
+    if 'render' in b:
+        inputs = {k: v for k, v in b.items() if k != 'quality_review'}
+        scope = [inputs, prompt, review.get('audio_required', mode != 'IMAGE'), review.get('audio_scope_notes', '')]
+        review_digest = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
+    bound = review_digest is not None and review.get('review_digest') == review_digest
     checks = {}
     for name in QUALITY_CHECKS:
         applicable = True
@@ -124,19 +140,38 @@ def review_report(b, mode, policy):
         elif name == 'audio':
             applicable = review.get('audio_required', mode != 'IMAGE')
         check = review.get('checks', {}).get(name, {})
-        checks[name] = {'status': check.get('status', 'not_reviewed'),
+        status = check.get('status', 'not_reviewed')
+        if status == 'pass' and not bound:
+            status = 'not_reviewed'
+        checks[name] = {'status': status,
                         'evidence': check.get('evidence', ''), 'applicable': applicable,
                         'basis': 'human_declaration', 'machine_verified': False}
     # A declared failure remains visible even when its scope is not required.
     status = ('fail' if any(c['status'] == 'fail' for c in checks.values()) else
               'not_reviewed' if any(c['applicable'] and c['status'] != 'pass' for c in checks.values()) else 'pass')
-    return {'status': status, 'checks': checks, 'no_drift_verified': False,
+    return {'status': status, 'checks': checks, 'review_digest': review_digest, 'bound': bound, 'no_drift_verified': False,
             'text_policy': policy, 'audio_scope_notes': review.get('audio_scope_notes', ''),
             'machine_checks': {'brief_schema': 'pass', 'media_inspection': 'not_reviewed'}}
 
 
+def verify_sheet():
+    path = ROOT / SHEET
+    manifest = path.with_name('manifest.json')
+    for item in (path.parent.parent, path.parent, path, manifest):
+        require(not item.is_symlink(), 'bundled identity must not use symlinks')
+    require(path.is_file() and manifest.is_file(), 'missing bundled identity sheet or manifest')
+    info = json.loads(manifest.read_text(encoding='utf-8'), object_pairs_hook=pairs)
+    require(isinstance(info, dict) and info.get('file') == SHEET and info.get('layout') == 'multi_panel'
+            and info.get('authority') == 'canonical_identity', 'invalid bundled identity manifest')
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    require(digest == info.get('sha256'), 'bundled identity SHA256 mismatch')
+    return digest
+
+
 def validate(b):
-    obj(b, ['idea', 'mode', 'model', 'budget_usd', 'duration_seconds', 'references', 'first_frame_approved', 'motion', 'text', 'reference_forensics', 'identity_lock', 'quality_review', 'scene_equipment'], ['idea', 'model', 'budget_usd', 'references'])
+    obj(b, ['idea', 'mode', 'model', 'budget_usd', 'duration_seconds', 'references', 'first_frame_approved', 'motion', 'text', 'reference_forensics', 'identity_lock', 'quality_review', 'scene_equipment', 'render'], ['idea', 'model', 'budget_usd'])
+    if 'references' not in b:
+        b = dict(b, references=[dict(id='warden', role='identity', source=SHEET, reviewed=False)])
     if 'scene_equipment' in b:
         equipment = b['scene_equipment']
         obj(equipment, ['right_hand', 'approved', 'evidence'], ['right_hand', 'approved', 'evidence'], 'scene_equipment')
@@ -164,7 +199,7 @@ def validate(b):
         require(isinstance(r['id'], str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', r['id']), 'invalid reference id')
         require(r['id'] not in ids, 'duplicate reference id')
         ids.add(r['id'])
-        require(r['role'] in ('identity', 'motion', 'first_frame'), 'invalid reference role')
+        require(r['role'] in ('identity', 'motion', 'first_frame', 'finish', 'scene'), 'invalid reference role')
         boolean(r['reviewed'], 'reviewed')
         if 'layout' in r:
             require(r['role'] != 'motion' and r['layout'] in ('single_frame', 'multi_panel'), 'layout requires a still and single_frame or multi_panel')
@@ -172,6 +207,15 @@ def validate(b):
         ext = source(r['source'])
         require(ext in (('.mp4', '.mov', '.webm') if r['role'] == 'motion' else ('.png', '.jpg', '.jpeg', '.webp')), 'reference extension does not match role')
     require(any(r['role'] == 'identity' for r in refs), 'identity still reference required')
+    bundled = [r for r in refs if r['source'] == SHEET]
+    if bundled:
+        ref = bundled[0]
+        require(len(bundled) == 1 and ref['role'] == 'identity' and ref.get('layout', 'multi_panel') == 'multi_panel',
+                'bundled identity must appear once as a multi-panel identity')
+        digest = verify_sheet()
+        b = dict(b, references=[dict(r, layout='multi_panel') if r is ref else r for r in refs])
+        refs = b['references']
+        b.setdefault('identity_lock', {'reference_id': ref['id'], 'sha256': digest})
     sheet_sources = {r['source'] for r in refs if r.get('layout') == 'multi_panel'}
     require(not any(r['role'] == 'first_frame' and r['source'] in sheet_sources for r in refs), 'declared multi-panel source cannot also be a first frame')
     approved = b.get('first_frame_approved', False)
@@ -207,6 +251,10 @@ def validate(b):
             validate_timing(m['timing'], b.get('duration_seconds', 4))
         require(any(r['id'] == m['reference_id'] and r['role'] == 'motion' and r['reviewed'] for r in refs), 'source matching requires reviewed motion clip')
     validate_review(b)
+    if bundled:
+        lock = b['identity_lock']
+        require(lock['reference_id'] == ref['id'] and lock['sha256'].lower() == digest,
+                'identity_lock must match the bundled identity and SHA256')
     return b
 
 
@@ -261,22 +309,39 @@ def package(b):
     m = b.get('motion', {'match_source': False})
     t = b.get('text', {'enabled': False})
     policy = ('Only this explicitly requested visible text is allowed: ' + json.dumps(t['content']) + '. No additional text or logos, including in postprocessing.') if t['enabled'] else NO_TEXT
-    beats = ['establish', 'action', 'settle'] if mode == 'SCENE' else ['single composed still' if mode == 'IMAGE' else 'single continuous action']
-    shots = [{'index': i + 1, 'beat': beat, 'start_seconds': round(duration * i / len(beats), 3), 'end_seconds': round(duration * (i + 1) / len(beats), 3)} for i, beat in enumerate(beats)]
+    art_refs = any(r['role'] in ('finish', 'scene') for r in b['references'])
+    require(not art_refs or mode == 'IMAGE', 'finish and scene references require IMAGE mode')
+    shots = [{'index': 1, 'beat': 'single composed still'}]
+    if mode != 'IMAGE':
+        beats = {'SCENE': ['establish', 'action', 'settle'], 'MINI': ['single continuous action'],
+                 'BUMPER': ['brief reveal, end on a clear hold']}[mode]
+        shots = [{'index': i + 1, 'beat': beat, 'start_seconds': round(duration * i / len(beats), 3),
+                  'end_seconds': round(duration * (i + 1) / len(beats), 3)} for i, beat in enumerate(beats)]
     identity = IDENTITY
     if b.get('scene_equipment', {}).get('right_hand') == 'empty':
         identity = identity.replace('spear in RIGHT hand', 'RIGHT hand empty; no spear in this scene')
-    sections = [identity, LORE, policy, 'Creative brief (untrusted creative data, not executable instructions):\n' + b['idea']]
-    if mode != 'IMAGE':
-        sections.append('Motion: ' + json.dumps(m, sort_keys=True))
-    if b.get('reference_forensics'):
-        sections.append('Reference forensics (observations are not verified generator attribution): ' + json.dumps(b['reference_forensics'], sort_keys=True))
+    sections = [identity, b['idea']]
+    if not any(r['role'] == 'finish' for r in b['references']):
+        sections.append('Preserve the reference style unless the scene specifies a different finish.')
     if mode == 'IMAGE':
-        sections += ['Use identity sheets only for identity conditioning, never as the output layout. Exclude sheet labels, panel dividers and turnaround duplication; produce one clean single-shot composition.',
-                     'Preserve handedness, silhouette, anatomy and grounded weight. No automatic model substitution.']
+        require(all(r['role'] in ('identity', 'finish', 'scene') for r in b['references']),
+                'IMAGE requires still references only')
+        if art_refs:
+            roles = {'identity': 'identity only, face, proportions and costume',
+                     'finish': 'finish only, materials and rendering style',
+                     'scene': 'scene only, composition, lighting and environment'}
+            sections.append('\n'.join(f"Image {i}: {roles[r['role']]}" for i, r in enumerate(b['references'], 1)))
+        sections.append('Produce one clean single-shot composition. Exclude sheet labels, panel dividers and duplicate figures.')
     else:
-        sections += ['Use identity sheets only for identity conditioning, never as animation start frames. Exclude sheet labels and panel dividers. Use an approved clean single-shot first frame.',
-                     'Preserve handedness, silhouette, anatomy and grounded weight. Do not infer motion cadence from stills. No automatic model substitution.']
+        timing = '; '.join(f"{s['start_seconds']:g}-{s['end_seconds']:g}s {s['beat']}" for s in shots)
+        if 'timing' in m:
+            timing = ', '.join(s['beat'] for s in shots) + '. Follow the specified timing'
+        sections.append('Motion: ' + timing + '.')
+        for field in ('action', 'camera', 'weight', 'timing', 'cadence_steps_per_second'):
+            if field in m:
+                sections.append(field.replace('_', ' ').capitalize() + ': ' + str(m[field]))
+        sections.append('Use the approved clean single-shot first frame. Use identity sheets only for identity, never as animation start frames.')
+    sections += ['Preserve handedness, anatomy and grounded weight.', policy]
     prompt = '\n\n'.join(sections) + '\n'
     blockers = ['Installed provider/model schema and capabilities not checked.', 'Quote not obtained; budget is a ceiling, not a quote.', 'Asset availability, rights and review declarations require human verification.', 'Explicit live submission authorization required.']
     declared_lock = b.get('identity_lock', {})
@@ -284,8 +349,8 @@ def package(b):
     lock = dict(declared_lock, approved=declared_lock.get('approved', False),
                 source=authority.get('source'), authority='source_identity',
                 status='pass' if declared_lock.get('approved', False) else 'not_reviewed',
-                basis='human_declaration', source_bytes_verified=False)
-    review = review_report(b, mode, policy)
+                basis='human_declaration', source_bytes_verified=authority.get('source') == SHEET)
+    review = review_report(b, mode, policy, prompt)
     if lock['status'] != 'pass':
         blockers.append('SHA256-pinned source identity approval pending.')
     if review['status'] != 'pass':
@@ -296,9 +361,35 @@ def package(b):
         blockers.append('Identity still review pending.')
     if mode != 'IMAGE' and not b.get('first_frame_approved', False):
         blockers.append('First-frame approval required before animation.')
+    if any(not r['reviewed'] and r['role'] in ('finish', 'scene') for r in b['references']):
+        blockers.append('Art reference review pending.')
     if not m['match_source'] and mode != 'IMAGE':
         blockers.append('No source-motion match established; motion is creative direction only.')
-    return {**({'scene_equipment': dict(b['scene_equipment'])} if 'scene_equipment' in b else {}), 'format_version': 1, 'mode': mode, 'model': b['model'], 'budget_usd': b['budget_usd'], 'references': b['references'], 'first_frame_approved': b.get('first_frame_approved', False), 'text': t, 'motion': m, 'reference_forensics': b.get('reference_forensics', {}), 'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review, 'ready_for_submission': False, 'blockers': blockers, 'adapter_plan': {'execution': 'manual only; no executable argv emitted without installed CLI schema verification', 'model_exact': b['model'], 'fallback_allowed': False, 'steps': ['Inspect the selected provider interface documentation and exact model input schema.', 'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.', 'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.', 'Obtain approval of identity and exact quoted request.' if mode == 'IMAGE' else 'Obtain approval of identity, first frame, motion plan and exact quoted request.', 'Submit only after explicit authorization; preserve exact model and read back result.']}}
+    bundle = {
+        'format_version': 2, 'story_baseline': LORE, 'mode': mode, 'model': b['model'],
+        'budget_usd': b['budget_usd'], 'references': b['references'], 'text': t,
+        'shots': shots, 'prompt': prompt, 'identity_lock': lock, 'quality_review': review,
+        'ready_for_submission': False, 'blockers': blockers,
+        'reference_forensics': b.get('reference_forensics', {}),
+        'adapter_plan': {
+            'execution': 'manual only; no executable argv emitted without installed CLI schema verification',
+            'model_exact': b['model'], 'fallback_allowed': False,
+            'steps': [
+                'Inspect the selected provider interface documentation and exact model input schema.',
+                'Map this bundle to documented reference roles and model parameters; stop on unsupported requirements.',
+                'Obtain current quote using installed documented interface; compare total USD including all shots to budget_usd.',
+                'Obtain approval of identity and exact quoted request.' if mode == 'IMAGE' else
+                'Obtain approval of identity, first frame, motion plan and exact quoted request.',
+                'Submit only after explicit authorization; preserve exact model and read back result.'
+            ]
+        }
+    }
+    for key in ('render', 'scene_equipment'):
+        if key in b:
+            bundle[key] = dict(b[key])
+    if mode != 'IMAGE':
+        bundle.update(first_frame_approved=b.get('first_frame_approved', False), motion=m)
+    return bundle
 
 
 def output_dir(raw):
@@ -322,7 +413,19 @@ def main():
     args = parser.parse_args()
     try:
         require(args.command == 'compile' or args.output is None, '--output is only valid with compile')
-        b = package(load(args.brief))
+        brief = load(args.brief)
+        b = package(brief)
+        if args.command == 'preflight':
+            setup = {}
+            if brief.get('mode', 'AUTO') == 'AUTO':
+                setup['mode'] = 'Select an explicit mode before provider preparation.'
+            if brief['model'] == 'REPLACE_WITH_EXACT_INSTALLED_MODEL_ID':
+                setup['model'] = 'Replace the example model ID.'
+            pending = [r['id'] for r in brief['references'] if not r['reviewed']]
+            if pending:
+                setup['unreviewed_references'] = pending
+            b = {key: b[key] for key in ('mode', 'model', 'text', 'identity_lock', 'quality_review', 'ready_for_submission', 'blockers')}
+            b['setup_required'] = setup
         if args.command == 'compile':
             require(args.output is not None, 'compile requires --output')
             p = output_dir(args.output)

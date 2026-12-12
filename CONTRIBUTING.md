@@ -1,6 +1,6 @@
 # Contributing
 
-Keep changes small, original, portable and testable with Python's standard library. Do not include media assets, private production material or account details. Follow AGENTS.md and the character/motion distinction in SKILL.md.
+Keep changes small, original, portable and testable with Python's standard library. Keep the two pinned assets intact. Do not include additional media, private production material or account details. Follow AGENTS.md and the character/motion distinction in SKILL.md.
 
 Before review:
 
