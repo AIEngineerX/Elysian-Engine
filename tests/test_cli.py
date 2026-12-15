@@ -26,6 +26,17 @@ class Journey(unittest.TestCase):
             argv += ['--output', str(output)]
         return subprocess.run(argv, capture_output=True, text=True)
 
+    def test_shots_remain_positive_after_rounding(self):
+        for mode, duration in [('SCENE', 0.001), ('SCENE', 0.002), ('MINI', 0.0001)]:
+            with self.subTest(mode=mode, duration=duration):
+                result = self.run_cli(brief=dict(self.brief, mode=mode, duration_seconds=duration))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('duration_seconds', result.stderr)
+        data = json.loads(self.run_cli(brief=dict(self.brief, mode='SCENE', duration_seconds=0.003)).stdout)
+        self.assertEqual([(s['start_seconds'], s['end_seconds']) for s in data['shots']],
+                         [(0, 0.001), (0.001, 0.002), (0.002, 0.003)])
+        self.assertIn('0.001-0.002s action', data['prompt'])
+
     def test_mode_specific_direction(self):
         for mode, direction in [('MINI', 'single continuous action'), ('SCENE', '1.333-2.667s action'),
                                 ('BUMPER', 'end on a clear hold')]:

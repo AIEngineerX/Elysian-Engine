@@ -317,6 +317,8 @@ def package(b):
                  'BUMPER': ['brief reveal, end on a clear hold']}[mode]
         shots = [{'index': i + 1, 'beat': beat, 'start_seconds': round(duration * i / len(beats), 3),
                   'end_seconds': round(duration * (i + 1) / len(beats), 3)} for i, beat in enumerate(beats)]
+        require(all(s['end_seconds'] > s['start_seconds'] for s in shots),
+                'duration_seconds too short: every shot must span at least one millisecond after rounding')
     identity = IDENTITY
     if b.get('scene_equipment', {}).get('right_hand') == 'empty':
         identity = identity.replace('spear in RIGHT hand', 'RIGHT hand empty; no spear in this scene')
