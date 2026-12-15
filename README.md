@@ -104,7 +104,7 @@ For a still-only starting point, use [examples/still.json](examples/still.json);
 | `model` | Required exact nonempty string, no surrounding whitespace, line breaks or other non-printable characters. Not an executable command. |
 | `budget_usd` | Required finite positive JSON number; bool/string/zero rejected. A ceiling, not a quote. |
 | `mode` | AUTO (default), IMAGE, MINI, SCENE, BUMPER. |
-| `duration_seconds` | Positive number up to 120; default 4. Ignored for IMAGE. |
+| `duration_seconds` | Positive number up to 120; default 4. Each video shot must span at least one millisecond after rounding. Ignored for IMAGE. |
 | `references` | Optional. Defaults to the bundled sheet. An explicit list replaces the default and must contain 1–32 objects with unique `id`, `role`, `source`, `reviewed`. An identity still is required. |
 | `first_frame_approved` | Boolean default false; true requires exactly one reviewed first_frame. At most one first_frame reference is allowed, regardless of review/approval. |
 | `motion` | Object with required boolean `match_source`; optional `motion_type`, `reference_id`, `cadence_steps_per_second`, `camera`, `timing`, `weight`, `action`. |
